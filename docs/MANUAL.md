@@ -276,9 +276,21 @@ uv run python -c "import boto3; r = boto3.Session(profile_name='kompass-audit').
    export ANTHROPIC_API_KEY=<API 키>          # macOS·Linux
    $env:ANTHROPIC_API_KEY = "<API 키>"        # Windows PowerShell
    ```
-2. 원문 색인을 만든다 (`explain`, `review-evidence`에 필요). KISA 가이드와 ISMS-P 고시 PDF를 [knowledge/SOURCES.md](../knowledge/SOURCES.md)의 출처에서 받아 지정된 경로에 둔 뒤 실행한다. 파일 해시가 기록과 다르면 만들지 않는다.
+2. 원문 색인을 만든다 (`explain`, `review-evidence`에 필요). 아래 두 PDF를 [knowledge/SOURCES.md](../knowledge/SOURCES.md)의 출처에서 받아, 저장소 최상위 기준으로 표의 경로와 파일 이름 그대로 둔다. 스크립트는 이 경로를 고정해서 찾으므로 파일 이름이 다르면 "원문 파일이 없습니다" 오류가 난다.
+
+   | 문서 | 경로 |
+   |---|---|
+   | KISA 주요정보통신기반시설 기술적 취약점 분석·평가 방법 상세가이드 (필수) | `knowledge/kisa/주요정보통신기반시설 기술적 취약점 분석·평가 방법 상세가이드.pdf` |
+   | ISMS-P 고시 별표 7 인증기준 (필수) | `knowledge/isms_p/[별표 7] 인증기준(제23조 관련)(정보보호 및 개인정보보호 관리체계 인증 등에 관한 고시).pdf` |
+
+   - ISMS-P 인증기준 안내서(2023.11)는 색인에 쓰지 않으므로 받지 않아도 된다. 보관하려면 `knowledge/isms_p/`에 둔다.
+   - `knowledge/` 아래 PDF는 git에서 제외된다. 다른 폴더(예: `docs/`)에 두면 제외되지 않아 원문이 커밋될 수 있으므로 `knowledge/`에만 둔다.
+   - 파일의 SHA-256 해시가 SOURCES.md의 기록과 다르면 색인을 만들지 않는다. 판이 다른 파일인지 먼저 확인한다.
+
    ```bash
-   uv run python scripts/build_source_index.py
+   sha256sum knowledge/kisa/*.pdf knowledge/isms_p/*.pdf                         # macOS·Linux (macOS는 shasum -a 256)
+   Get-FileHash knowledge/kisa/*.pdf, knowledge/isms_p/*.pdf -Algorithm SHA256  # Windows PowerShell
+   uv run python scripts/build_source_index.py                                   # 결과: knowledge/index.json
    ```
 
 모델과 추론 깊이(effort)는 `kompass.yaml`의 `llm:`에서 바꾼다 ([부록 B](#b-kompassyaml-전체-키)).
