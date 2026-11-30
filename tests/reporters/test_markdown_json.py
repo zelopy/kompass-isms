@@ -3,11 +3,12 @@
 import pytest
 
 from kompass.core.models import AuditReport
+from kompass.providers.registry import rule_titles
 from kompass.reporters.json_reporter import render_json
 from kompass.reporters.markdown_reporter import render_markdown
 from tests.reporters.sample import DEFAULT, EXPLAINED, sample_report
 
-MD = render_markdown(DEFAULT)
+MD = render_markdown(DEFAULT, rule_titles=rule_titles())
 
 
 # --- JSON ---
@@ -93,7 +94,7 @@ def test_skipped_rules() -> None:
 
 
 def test_empty_report_renders() -> None:
-    text = render_markdown(sample_report())
+    text = render_markdown(sample_report(), rule_titles=rule_titles())
     assert "조치가 필요한 결과가 없음" in text
 
 
@@ -104,7 +105,7 @@ def test_excluded_regions_are_shown_as_out_of_scope() -> None:
         {**DEFAULT.scan.model_dump(), "excluded_regions": {"eu-west-1": "AccessDenied: scp|deny"}}
     )
     report = AuditReport.model_validate({**DEFAULT.model_dump(), "scan": scan})
-    text = render_markdown(report)
+    text = render_markdown(report, rule_titles=rule_titles())
     assert "| 점검 제외 리전 (접근 거부) | eu-west-1 |" in text
     assert "점검 범위 밖 리전 1개" in text
     assert "양호가 아니라 확인하지 않은 것" in text
@@ -118,7 +119,7 @@ def test_no_excluded_regions() -> None:
 
 # --- AI 해설 ---
 
-EXPLAINED_MD = render_markdown(EXPLAINED)
+EXPLAINED_MD = render_markdown(EXPLAINED, rule_titles=rule_titles())
 
 
 def test_no_explanation_section_without_explanations() -> None:
@@ -197,7 +198,7 @@ def test_assessment_failure_is_shown() -> None:
                              "assessment_failure": "모델이 요청을 거부함"},
         }
     )  # fmt: skip
-    assert "- 만들지 못함: 모델이 요청을 거부함" in _assessment_section(failed)
+    assert "- 만들지 못함: 모델이 요청을 거부함" in _assessment_section(failed, rule_titles())
 
 
 def test_multiline_scenario_description_becomes_nested_list() -> None:
@@ -209,7 +210,7 @@ def test_multiline_scenario_description_becomes_nested_list() -> None:
     data["explanations"]["assessment"]["assessment"]["scenarios"][0]["description"] = (
         "- 관리 포트 개방\n- 버킷 노출"
     )
-    lines = _assessment_section(EXPLAINED.model_validate(data))
+    lines = _assessment_section(EXPLAINED.model_validate(data), rule_titles())
     i = next(n for n, line in enumerate(lines) if line.startswith("- **공개 SSH"))
     assert lines[i].endswith("(영향 긴급):")
     assert lines[i + 1 : i + 4] == [
@@ -225,7 +226,7 @@ def test_multiline_scenario_description_becomes_nested_list() -> None:
 def test_investigation_section() -> None:
     from tests.reporters.sample import INVESTIGATED
 
-    md = render_markdown(INVESTIGATED)
+    md = render_markdown(INVESTIGATED, rule_titles=rule_titles())
     section = md.split("## 추가 조사 (참고)")[1]
     assert "판정과 심각도는 바꾸지 않음" in section
     assert "### SG-001 관리 포트 전체 개방 — 근거 검증됨" in section
@@ -261,7 +262,7 @@ def test_evidence_section_marks_unverified_catalog_as_draft() -> None:
     data = DEFAULT.model_dump(mode="json")
     for group in data["evidence_requests"]:
         group["verified"] = False
-    md = render_markdown(AuditReport.model_validate(data))
+    md = render_markdown(AuditReport.model_validate(data), rule_titles=rule_titles())
     section = md.split("## 증적 요청 목록", 1)[1].split("\n## ", 1)[0]
     assert "원문 대조 확인 전 초안임" in section
 
@@ -269,7 +270,7 @@ def test_evidence_section_marks_unverified_catalog_as_draft() -> None:
 def test_evidence_section_precedes_ai_sections() -> None:
     from tests.reporters.sample import INVESTIGATED
 
-    md = render_markdown(INVESTIGATED)
+    md = render_markdown(INVESTIGATED, rule_titles=rule_titles())
     assert md.index("## 증적 요청 목록") < md.index("## AI 해설 (참고)")
 
 
@@ -279,7 +280,7 @@ def test_evidence_section_precedes_ai_sections() -> None:
 def test_evidence_review_section_lists_facts_gaps_and_unreadable_files() -> None:
     from tests.reporters.sample import REVIEWED
 
-    md = render_markdown(REVIEWED)
+    md = render_markdown(REVIEWED, rule_titles=rule_titles())
     section = md.split("## 증적 검토 (참고)", 1)[1].split("\n## ", 1)[0]
     assert "판정·항목 결과와 증적 요청서의 제출 여부는 바꾸지 않으며" in section
     assert "### CA-02-2 — 발췌 검증됨" in section
@@ -308,7 +309,8 @@ def test_list_items_drop_bullets_written_by_the_model() -> None:
         follow_up_requests=[],
     ).model_dump(mode="json")  # fmt: skip
     md = render_markdown(
-        DEFAULT.with_evidence_reviews(type(REVIEWED.evidence_reviews).model_validate(data))
+        DEFAULT.with_evidence_reviews(type(REVIEWED.evidence_reviews).model_validate(data)),
+        rule_titles=rule_titles(),
     )
     assert "- 검토 주기 확인 안 됨" in md and "- - " not in md and "- • " not in md
 

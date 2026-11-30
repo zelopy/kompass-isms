@@ -2,6 +2,7 @@
 
 import re
 from collections import Counter
+from collections.abc import Mapping
 
 import yaml
 
@@ -24,7 +25,6 @@ from kompass.reporters._format import (
     INVESTIGATION_NOTICE,
     OUTCOME_LABELS,
     PRIORITY_LABELS,
-    RULE_TITLES,
     SCHEME_LABELS,
     STATUS_LABELS,
     STATUS_ORDER,
@@ -104,9 +104,9 @@ def _code_block(language: str, body: str) -> list[str]:
     return [f"{fence}{language}", body, fence]
 
 
-def _explanation_rule(item: RuleExplanation) -> list[str]:
+def _explanation_rule(item: RuleExplanation, rule_titles: Mapping[str, str]) -> list[str]:
     draft = item.explanation
-    rule = RULE_TITLES.get(item.rule_id, "")
+    rule = rule_titles.get(item.rule_id, "")
     label = "원문 인용 검증됨" if item.verified else "검증되지 않음"
     lines = [
         f"### {item.rule_id} {_text(rule)} — 우선순위 {PRIORITY_LABELS[draft.priority]} · {label}",
@@ -146,7 +146,7 @@ def _explanation_rule(item: RuleExplanation) -> list[str]:
     return [*lines, ""]
 
 
-def _assessment_section(report: AuditReport) -> list[str]:
+def _assessment_section(report: AuditReport, rule_titles: Mapping[str, str]) -> list[str]:
     explained = report.explanations
     if explained is None:
         return []
@@ -182,14 +182,14 @@ def _assessment_section(report: AuditReport) -> list[str]:
         lines.append(f"  - 관련 finding: {keys}")
     lines += ["", "조치 순서:", ""]
     for n, step in enumerate(draft.action_order, start=1):
-        title = _text(RULE_TITLES.get(step.rule_id, ""))
+        title = _text(rule_titles.get(step.rule_id, ""))
         lines.append(f"{n}. {_text(step.rule_id)} {title} — {_text(step.reason)}")
     if item.problems:
         lines += ["", "검증 문제:", ""] + [f"- {_text(p)}" for p in item.problems]
     return [*lines, ""]
 
 
-def _explanation_section(report: AuditReport) -> list[str]:
+def _explanation_section(report: AuditReport, rule_titles: Mapping[str, str]) -> list[str]:
     explained = report.explanations
     if explained is None:
         return []
@@ -209,18 +209,18 @@ def _explanation_section(report: AuditReport) -> list[str]:
         f"출력 {explained.usage.output_tokens:,}{cost}",
         "",
     ]
-    lines += _assessment_section(report)
+    lines += _assessment_section(report, rule_titles)
     for item in explained.explanations:
-        lines += _explanation_rule(item)
+        lines += _explanation_rule(item, rule_titles)
     if explained.failures:
         lines += ["### 해설하지 못한 룰", ""]
         lines += [f"- {f.rule_id}: {_text(f.error)}" for f in explained.failures]
     return lines
 
 
-def _investigation_rule(item: Investigation) -> list[str]:
+def _investigation_rule(item: Investigation, rule_titles: Mapping[str, str]) -> list[str]:
     draft = item.investigation
-    rule = RULE_TITLES.get(item.rule_id, "")
+    rule = rule_titles.get(item.rule_id, "")
     label = "근거 검증됨" if item.verified else "검증되지 않음"
     lines = [
         f"### {item.rule_id} {_text(rule)} — {label}",
@@ -261,7 +261,7 @@ def _investigation_rule(item: Investigation) -> list[str]:
     return [*lines, ""]
 
 
-def _investigation_section(report: AuditReport) -> list[str]:
+def _investigation_section(report: AuditReport, rule_titles: Mapping[str, str]) -> list[str]:
     investigated = report.investigations
     if investigated is None:
         return []
@@ -282,7 +282,7 @@ def _investigation_section(report: AuditReport) -> list[str]:
         "",
     ]
     for item in investigated.investigations:
-        lines += _investigation_rule(item)
+        lines += _investigation_rule(item, rule_titles)
     if investigated.failures:
         lines += ["### 조사하지 못한 룰", ""]
         lines += [f"- {f.rule_id}: {_text(f.error)}" for f in investigated.failures]
@@ -381,7 +381,7 @@ def _evidence_section(report: AuditReport) -> list[str]:
     return lines
 
 
-def render_markdown(report: AuditReport) -> str:
+def render_markdown(report: AuditReport, rule_titles: Mapping[str, str]) -> str:
     scan, evaluation = report.scan, report.evaluation
     lines: list[str] = [
         f"# kompass 점검 보고서 — {scan.account_id}",
@@ -484,8 +484,8 @@ def render_markdown(report: AuditReport) -> str:
         lines.append("결과가 없음.")
 
     lines += _evidence_section(report)
-    lines += _explanation_section(report)
-    lines += _investigation_section(report)
+    lines += _explanation_section(report, rule_titles)
+    lines += _investigation_section(report, rule_titles)
     lines += _evidence_review_section(report)
 
     related = [c for c in report.isms_p_controls if c.outcome != ItemOutcome.NOT_IMPLEMENTED]

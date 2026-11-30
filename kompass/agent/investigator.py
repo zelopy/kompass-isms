@@ -13,7 +13,7 @@
 """
 
 import json
-from collections.abc import Callable
+from collections.abc import Callable, Mapping
 from dataclasses import dataclass
 from datetime import UTC, datetime
 from importlib.resources import files
@@ -21,6 +21,7 @@ from typing import Any
 
 from kompass.agent.llm import AgentProvider
 from kompass.agent.toolbox import DEFAULT_MAX_CALLS, InvestigationToolbox
+from kompass.agent.tooling import Toolset
 from kompass.core.masking import Masker, MaskingError
 from kompass.core.models import (
     AuditReport,
@@ -35,8 +36,6 @@ from kompass.core.models import (
 from kompass.core.rules.base import ACCOUNT_RESOURCE
 from kompass.interpreter.explainer import RuleGroup, report_names, select_groups
 from kompass.interpreter.llm import LLMError, Usage, estimate_cost
-from kompass.providers.aws.rules.registry import RULES
-from kompass.providers.aws.tools import ToolContext
 
 SYSTEM_PROMPT = (
     files("kompass.agent").joinpath("investigate_system.txt").read_text(encoding="utf-8").strip()
@@ -45,7 +44,6 @@ INVESTIGATE = frozenset({Status.FAIL, Status.REVIEW})
 MAX_FINDINGS_PER_TASK = 20
 DEFAULT_MAX_ITERATIONS = 12
 DEFAULT_MAX_TOTAL_TOKENS = 200_000
-_TITLES = {rule.id: rule.title for rule in RULES}
 
 # 룰별 조사 힌트: 판정을 넘어 사람이 판단할 근거가 되는 조회
 RULE_HINTS: dict[str, str] = {
@@ -118,12 +116,14 @@ def investigation_groups(report: AuditReport) -> list[RuleGroup]:
     return groups
 
 
-def prepare_investigation(group: RuleGroup, names: tuple[str, ...]) -> PreparedInvestigation:
+def prepare_investigation(
+    group: RuleGroup, names: tuple[str, ...], rule_titles: Mapping[str, str]
+) -> PreparedInvestigation:
     shown = group.findings[:MAX_FINDINGS_PER_TASK]
     masker = Masker(names)
     masked: list[dict[str, Any]] = masker.mask([_raw(f) for f in shown])
     payload = {
-        "rule": {"id": group.rule_id, "title": _TITLES.get(group.rule_id, group.rule_id)},
+        "rule": {"id": group.rule_id, "title": rule_titles.get(group.rule_id, group.rule_id)},
         "hint": RULE_HINTS.get(group.rule_id, ""),
         "findings": masked,
         "omitted_findings": len(group.findings) - len(shown),
@@ -163,8 +163,9 @@ def check_investigation(
 def investigate_report(
     report: AuditReport,
     provider: AgentProvider,
-    context: ToolContext,
+    toolset: Toolset,
     *,
+    rule_titles: Mapping[str, str],
     effort: str,
     max_calls: int = DEFAULT_MAX_CALLS,
     max_iterations: int = DEFAULT_MAX_ITERATIONS,
@@ -181,9 +182,9 @@ def investigate_report(
             on_progress(group.rule_id)
         keys = tuple(f.key for f in group.findings)
         try:
-            prepared = prepare_investigation(group, names)
+            prepared = prepare_investigation(group, names, rule_titles)
             toolbox = InvestigationToolbox(
-                context, prepared.masker, prepared.resources, max_calls=max_calls
+                toolset, prepared.masker, prepared.resources, max_calls=max_calls
             )
             run = provider.run(
                 SYSTEM_PROMPT,

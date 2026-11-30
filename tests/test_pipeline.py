@@ -12,7 +12,6 @@ from kompass.config import ConfigError, Settings, load_settings
 from kompass.core.models import EvaluationReport, Finding, Severity, Status
 from kompass.core.snapshots import SnapshotStore
 from kompass.pipeline import (
-    COLLECTORS,
     attach_explanations,
     collect,
     default_explanations_path,
@@ -23,7 +22,9 @@ from kompass.pipeline import (
 )
 from kompass.providers.aws.collectors.iam import IamCollector
 from kompass.providers.aws.guard import read_only_session
+from kompass.providers.aws.provider import COLLECTORS
 from kompass.providers.aws.session import ScanContext
+from kompass.providers.registry import AWS
 
 ACCOUNT = "123456789012"
 HOME = "ap-northeast-2"
@@ -58,11 +59,11 @@ def store(tmp_path: Path) -> SnapshotStore:
 def test_collect_and_evaluate_selected_services(aws: None, store: SnapshotStore) -> None:
     boto3.client("ec2", region_name=HOME)  # 기본 VPC·SG는 moto가 만든다
     seen: list[str] = []
-    result = collect(_scan(), store, ["ec2"], on_service=lambda s, _: seen.append(s))
+    result = collect(AWS, _scan(), store, ["ec2"], on_service=lambda s, _: seen.append(s))
     assert seen == ["ec2"]
     assert result.errors_by_service == {"ec2": 0}
 
-    manifest, report = evaluate_scan(result.scan_path, Settings())
+    manifest, report = evaluate_scan(AWS, result.scan_path, Settings())
     assert manifest.scan_id == report.scan_id
     assert report.account_id == ACCOUNT
     assert {f.rule_id for f in report.findings} >= {"SG-001", "VPC-001"}
@@ -76,8 +77,8 @@ def test_collect_all_services_by_default(
 ) -> None:
     # 자격증명 보고서 생성 대기를 테스트에서 실제로 기다리지 않는다
     monkeypatch.setitem(COLLECTORS, "iam", lambda: IamCollector(sleep=lambda _: None))
-    result = collect(_scan(), store)
-    _, report = evaluate_scan(result.scan_path, Settings())
+    result = collect(AWS, _scan(), store)
+    _, report = evaluate_scan(AWS, result.scan_path, Settings())
     assert set(result.errors_by_service) == {
         "backup",
         "cloudtrail",
@@ -94,12 +95,12 @@ def test_collect_all_services_by_default(
 
 def test_unknown_service_rejected(aws: None, store: SnapshotStore) -> None:
     with pytest.raises(ValueError, match="kms"):
-        collect(_scan(), store, ["kms"])
+        collect(AWS, _scan(), store, ["kms"])
 
 
 def test_report_round_trips(aws: None, store: SnapshotStore) -> None:
-    result = collect(_scan(), store, ["ec2"])
-    _, report = evaluate_scan(result.scan_path, Settings())
+    result = collect(AWS, _scan(), store, ["ec2"])
+    _, report = evaluate_scan(AWS, result.scan_path, Settings())
     path = write_report(report, default_findings_path(store, report))
     assert path == store.root / "findings" / ACCOUNT / f"{report.scan_id}.findings.json"
     assert EvaluationReport.model_validate_json(path.read_text(encoding="utf-8")) == report

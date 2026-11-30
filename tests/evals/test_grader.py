@@ -9,20 +9,24 @@ from kompass.evals.cases import EVAL_TIME, case_report, load_cases
 from kompass.evals.grader import (
     METRICS,
     CaseOutcome,
-    _iam_action_to_botocore,
-    check_command,
     grade,
     kisa_sections,
     load_golden,
-    parse_cli,
-    split_commands,
     style_violations,
 )
 from kompass.evals.providers import NullProvider, OracleProvider, RecordingProvider
 from kompass.interpreter.explainer import explain_report
 from kompass.interpreter.llm import LLMProvider
 from kompass.interpreter.sources import SourceIndexError, SourceLookup, load_index
+from kompass.providers.aws.cli_check import (
+    AwsCliChecker,
+    _iam_action_to_botocore,
+    check_command,
+    parse_cli,
+    split_commands,
+)
 from kompass.providers.aws.rules.registry import RULES
+from kompass.providers.registry import rule_titles
 
 EVAL_DIR = Path(__file__).parents[2] / "evals" / "explain"
 GOLDEN = load_golden(EVAL_DIR / "golden.yaml")
@@ -168,7 +172,9 @@ def _lookup() -> SourceLookup:
 
 def _run(case: EvalCase, provider: LLMProvider, lookup: SourceLookup) -> dict[str, float | None]:
     recorder = RecordingProvider(provider)
-    result = explain_report(case_report(case), recorder, lookup, effort="high", assess=False)
+    result = explain_report(
+        case_report(case), recorder, lookup, effort="high", assess=False, rule_titles=rule_titles()
+    )
     assert result.failures == (), result.failures
     [explanation] = result.explanations
     outcome = CaseOutcome(
@@ -177,7 +183,7 @@ def _run(case: EvalCase, provider: LLMProvider, lookup: SourceLookup) -> dict[st
         first_draft=recorder.attempts[0].parsed,  # type: ignore[arg-type]
         prompts=[a.prompt for a in recorder.attempts],
     )
-    return grade(outcome, GOLDEN, lookup).scores
+    return grade(outcome, GOLDEN, lookup, rule_titles=rule_titles(), cli=AwsCliChecker()).scores
 
 
 def test_oracle_scores_full_marks_on_every_case() -> None:
@@ -290,8 +296,8 @@ def test_error_actions_include_denied_lookups_nested_in_listeners() -> None:
     case = cases["syn-elb-002-classic-error"]
     assert (
         "elbv2:DescribeSSLPolicies"
-        in _required_actions(case.findings, golden, case.rule_id)["ERROR"]
+        in _required_actions(case.findings, golden, case.rule_id, AwsCliChecker())["ERROR"]
     )
     case = cases["syn-elb-001-error"]
-    required = _required_actions(case.findings, golden, case.rule_id)["ERROR"]
+    required = _required_actions(case.findings, golden, case.rule_id, AwsCliChecker())["ERROR"]
     assert {"elbv2:DescribeRules", "elbv2:DescribeListeners"} <= required

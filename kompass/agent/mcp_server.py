@@ -4,7 +4,8 @@ MCP 클라이언트(Claude Code, Claude Desktop 등) 뒤에는 LLM이 있으므�
 마스킹 다리(`InvestigationToolbox`)를 쓴다 (원칙 5). 세션 하나가 마스커 하나를 공유하므로
 같은 리소스는 세션 내내 같은 자리표시자로 보인다.
 
-- 도구: `kompass_findings`(판정 결과 조회, 마스킹) + 조사 도구 12개 (`providers/aws/tools.py`)
+- 도구: `kompass_findings`(판정 결과 조회, 마스킹) + 공급자의 조사 도구
+  (AWS는 `providers/aws/tools.py`의 12개)
 - AWS 호출은 판정 결과와 같은 계정의 읽기 전용 점검 세션으로만 한다 (원칙 2).
 - 판정은 바꾸지 않는다. 판정 결과를 바꾸는 도구는 없다 (원칙 1).
 - 호출마다 원래 입력값과 마스킹한 결과를 로그 파일(JSON Lines)에 남긴다. 실제 계정 데이터이므로
@@ -15,6 +16,7 @@ MCP 클라이언트(Claude Code, Claude Desktop 등) 뒤에는 LLM이 있으므�
 import json
 import sys
 import time
+from collections.abc import Mapping
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
@@ -25,18 +27,16 @@ from mcp.server.lowlevel import Server
 from mcp.server.stdio import stdio_server
 
 from kompass.agent.toolbox import InvestigationToolbox
+from kompass.agent.tooling import Toolset
 from kompass.core.masking import Masker, MaskingError
 from kompass.core.models import AgentToolCall, AuditReport, Finding, Status
 from kompass.core.rules.base import ACCOUNT_RESOURCE
 from kompass.interpreter.explainer import report_names
-from kompass.providers.aws.rules.registry import RULES
-from kompass.providers.aws.tools import TOOLS, ToolContext
 
 SERVER_NAME = "kompass"
 DEFAULT_MCP_MAX_CALLS = 50  # 세션 하나의 AWS 조사 도구 호출 상한
 FINDINGS_TOOL = "kompass_findings"
 MAX_FINDINGS_PAGE = 50
-_TITLES = {rule.id: rule.title for rule in RULES}
 
 INSTRUCTIONS = (
     "kompass 점검 결과를 조회하고 AWS 계정을 읽기 전용으로 추가 조사하는 도구다. "
@@ -73,17 +73,19 @@ class McpSession:
     def __init__(
         self,
         report: AuditReport,
-        context: ToolContext,
+        toolset: Toolset,
         log_path: Path,
         *,
+        rule_titles: Mapping[str, str],
         max_calls: int = DEFAULT_MCP_MAX_CALLS,
     ) -> None:
         self.report = report
+        self.rule_titles = rule_titles
         self.masker = Masker(report_names(report))
         self.resources = tuple(
             {f.resource for f in report.findings if f.resource != ACCOUNT_RESOURCE}
         )
-        self.toolbox = InvestigationToolbox(context, self.masker, self.resources, max_calls)
+        self.toolbox = InvestigationToolbox(toolset, self.masker, self.resources, max_calls)
         self.log_path = log_path
         self.findings_calls = 0
         self._lock = anyio.Lock()
@@ -103,7 +105,7 @@ class McpSession:
                     input_schema=tool.input_schema,
                     annotations=types.ToolAnnotations(read_only_hint=True, open_world_hint=True),
                 )
-                for tool in TOOLS
+                for tool in self.toolbox.toolset.tools
             ),
         ]
 
@@ -118,7 +120,7 @@ class McpSession:
             return _error("Stopped", "읽기 전용 가드 위반으로 세션이 중단됨"), True
         if name == FINDINGS_TOOL:
             record = self._findings(arguments)
-        elif name in {tool.name for tool in TOOLS}:
+        elif name in {tool.name for tool in self.toolbox.toolset.tools}:
             self.toolbox.call(name, arguments)
             record = self.toolbox.calls[-1]
             if self.toolbox.violation is not None:
@@ -176,7 +178,7 @@ class McpSession:
             "evaluated_at": self.report.evaluation.evaluated_at.isoformat(),
             "total": len(selected),
             "offset": offset,
-            "findings": [_finding(f) for f in selected[offset : offset + limit]],
+            "findings": [_finding(f, self.rule_titles) for f in selected[offset : offset + limit]],
         }
 
     def _log(self, record: AgentToolCall) -> None:
@@ -191,11 +193,11 @@ def _int(value: Any, name: str, minimum: int) -> int:
     return value
 
 
-def _finding(finding: Finding) -> dict[str, Any]:
+def _finding(finding: Finding, rule_titles: Mapping[str, str]) -> dict[str, Any]:
     return {
         "key": finding.key,
         "rule_id": finding.rule_id,
-        "rule_title": _TITLES.get(finding.rule_id, finding.rule_id),
+        "rule_title": rule_titles.get(finding.rule_id, finding.rule_id),
         "resource": finding.resource,
         "region": finding.region,
         "status": finding.status.value,

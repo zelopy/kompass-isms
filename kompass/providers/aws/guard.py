@@ -13,6 +13,8 @@ from typing import Any
 
 import boto3
 
+from kompass.core.guard import ReadOnlyViolation as ReadOnlyViolation
+
 _ALLOWED_PREFIXES = ("Describe", "Get", "List")
 _ALLOWED_OPERATIONS = frozenset({"GenerateCredentialReport"})
 # 서비스까지 일치해야 하는 예외. AssumeRole은 대상 환경을 바꾸지 않고 임시 자격증명만 받는다.
@@ -27,19 +29,6 @@ _ALLOWED_SERVICE_OPERATIONS = frozenset(
     }
 )
 _HANDLER_ID = "kompass-read-only-guard"
-
-
-class ReadOnlyViolation(Exception):
-    """허용 목록에 없는 AWS 오퍼레이션 호출.
-
-    botocore의 ClientError·BotoCoreError를 상속하지 않는다. collector가 수집 실패를 잡아
-    ERROR로 기록할 때 가드 위반까지 함께 삼키지 않도록 하기 위해서다.
-    """
-
-    def __init__(self, service: str, operation: str) -> None:
-        self.service = service
-        self.operation = operation
-        super().__init__(f"읽기 전용 가드가 {service}:{operation} 호출을 차단했습니다")
 
 
 def is_allowed_operation(service: str, operation: str) -> bool:

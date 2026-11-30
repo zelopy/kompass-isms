@@ -5,20 +5,26 @@ from pathlib import Path
 
 from kompass.core.models import Status
 from kompass.demo import DEMO_ACCOUNT, DEMO_PATH, demo_report
+from kompass.providers.registry import rule_titles
 from kompass.reporters.html_reporter import extract_payload, render_html
 
 ROOT = Path(__file__).resolve().parents[1]
 
 
 def test_demo_report_is_deterministic() -> None:
-    assert render_html(demo_report()) == render_html(demo_report())
+    assert render_html(demo_report(), rule_titles=rule_titles()) == render_html(
+        demo_report(), rule_titles=rule_titles()
+    )
 
 
 def test_demo_uses_example_account_only() -> None:
     assert demo_report().scan.account_id == DEMO_ACCOUNT == "123456789012"
     # 화면에 나오는 12자리 숫자(계정 ID 모양)는 예시 계정뿐이어야 한다
     assert set(
-        re.findall(r"(?<![0-9A-Za-z])\d{12}(?![0-9A-Za-z])", render_html(demo_report()))
+        re.findall(
+            r"(?<![0-9A-Za-z])\d{12}(?![0-9A-Za-z])",
+            render_html(demo_report(), rule_titles=rule_titles()),
+        )
     ) == {DEMO_ACCOUNT}
 
 
@@ -52,7 +58,7 @@ def test_demo_explanations_point_at_demo_findings() -> None:
 
 def test_demo_is_up_to_date() -> None:
     committed = (ROOT / DEMO_PATH).read_text(encoding="utf-8")
-    assert committed == render_html(demo_report()), (
+    assert committed == render_html(demo_report(), rule_titles=rule_titles()), (
         "docs/demo/index.html이 현재 리포터 출력과 다름. "
         "`uv run python scripts/build_demo.py`로 다시 생성 필요"
     )

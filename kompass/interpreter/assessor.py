@@ -12,7 +12,7 @@
 
 import json
 from collections import Counter
-from collections.abc import Sequence
+from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from importlib.resources import files
 from typing import Any
@@ -28,14 +28,12 @@ from kompass.core.models import (
 )
 from kompass.core.rules.base import ACCOUNT_RESOURCE
 from kompass.interpreter.llm import LLMProvider, Usage
-from kompass.providers.aws.rules.registry import RULES
 
 SYSTEM_PROMPT = (
     files("kompass.interpreter").joinpath("assess_system.txt").read_text(encoding="utf-8").strip()
 )
 MAX_FINDINGS = 60  # 이보다 많으면 앞의 것만 보내고 룰별 건수만 알린다
 MAX_ATTEMPTS = 2
-_TITLES = {rule.id: rule.title for rule in RULES}
 
 
 @dataclass(frozen=True)
@@ -47,7 +45,10 @@ class PreparedAssessment:
 
 
 def prepare_assessment(
-    report: AuditReport, explanations: Sequence[RuleExplanation], names: tuple[str, ...]
+    report: AuditReport,
+    explanations: Sequence[RuleExplanation],
+    names: tuple[str, ...],
+    rule_titles: Mapping[str, str],
 ) -> PreparedAssessment:
     """프롬프트를 만든다. 원본 식별정보가 남으면 MaskingError (보내지 않는다)."""
     findings = [f for f in report.findings if f.status in NEEDS_ACTION]
@@ -77,7 +78,7 @@ def prepare_assessment(
         rules.append(
             {
                 "id": rule_id,
-                "title": _TITLES.get(rule_id, rule_id),
+                "title": rule_titles.get(rule_id, rule_id),
                 "finding_count": counts[rule_id],
                 "priority": explained.explanation.priority if explained else None,
                 # 룰별 해설은 복원된 상태로 저장되어 있으므로 같은 마스커로 다시 가린다
@@ -127,9 +128,10 @@ def assess_report(
     explanations: Sequence[RuleExplanation],
     provider: LLMProvider,
     names: tuple[str, ...],
+    rule_titles: Mapping[str, str],
 ) -> tuple[RiskAssessment, list[tuple[str, Usage]]]:
     """종합 평가를 만든다. LLMError·MaskingError는 호출한 쪽이 실패로 기록한다."""
-    prepared = prepare_assessment(report, explanations, names)
+    prepared = prepare_assessment(report, explanations, names, rule_titles)
     prompt = prepared.prompt
     usages: list[tuple[str, Usage]] = []
     fallback_used = False

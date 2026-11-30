@@ -19,9 +19,10 @@ from kompass.core.models import (
 from kompass.interpreter.llm import LLMError
 from kompass.providers.aws import tools as agent_tools
 from kompass.providers.aws.guard import ReadOnlyViolation
-from kompass.providers.aws.tools import Tool, ToolContext, ToolResult
-from tests.agent.conftest import REGION, admin
+from kompass.providers.aws.tools import AwsToolset, Tool, ToolContext, ToolResult
+from kompass.providers.registry import rule_titles
 from tests.agent.fakes import ScriptedAgent
+from tests.providers.aws.tool_context import REGION, admin
 from tests.reporters.sample import ACCOUNT, finding, sample_report
 
 BUCKET = "acme-public-assets"
@@ -79,7 +80,9 @@ def _good(payload: dict[str, Any], tools: dict[str, AgentTool]) -> Investigation
 
 def _run(context: ToolContext, script: Any) -> tuple[InvestigationReport, ScriptedAgent]:
     agent = ScriptedAgent(script)
-    return investigate_report(_report(), agent, context, effort="high"), agent
+    return investigate_report(
+        _report(), agent, AwsToolset(context), effort="high", rule_titles=rule_titles()
+    ), agent
 
 
 # --- 대상 선정 ---
@@ -197,7 +200,9 @@ def test_investigation_does_not_modify_findings(context: ToolContext) -> None:
     _bucket()
     report = _report()
     before = report.model_dump()
-    investigate_report(report, ScriptedAgent(_good), context, effort="high")
+    investigate_report(
+        report, ScriptedAgent(_good), AwsToolset(context), effort="high", rule_titles=rule_titles()
+    )
     assert report.model_dump() == before
     with pytest.raises(ValidationError):  # Finding은 동결 모델이다
         report.findings[0].status = Status.PASS  # type: ignore[misc]

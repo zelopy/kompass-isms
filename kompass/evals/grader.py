@@ -6,7 +6,8 @@
 - cite_precision: 첫 응답의 인용 중 유효한 비율 (매핑된 코드 + 원문에 있음 + 형식 문구 아님)
 - core_basis: 핵심 근거를 인용했다. KISA 매핑이 있으면 그 항목의 판단 기준·조치 방법·점검 및 조치
   사례 구간, 없으면 매핑된 ISMS-P 통제 본문
-- cli_valid: 확인 가능한 AWS CLI 명령 중 botocore 모델로 서비스·작업·옵션이 모두 있는 비율
+- cli_valid: 확인 가능한 조치 명령 중 공급자 검사기로 서비스·작업·옵션이 모두 있는 비율
+  (AWS는 botocore 모델, `kompass.providers.aws.cli_check`)
 - action_cover: 해설 대상 상태(FAIL·REVIEW·ERROR)마다 정답 작업이 명령에 하나라도 있는 비율
 - target_match: 변경 명령 중 케이스의 대상 리소스를 가리키는 비율
 - leak_free: LLM에 보낸 프롬프트에 원본 식별정보가 없다
@@ -16,16 +17,12 @@
 
 import json
 import re
-import shlex
-from collections.abc import Iterable, Sequence
+from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass, field
-from functools import cache
 from pathlib import Path
-from typing import Any, Literal
+from typing import Any, Literal, Protocol
 
-import botocore.session
 import yaml
-from botocore import xform_name
 
 from kompass.core.models import (
     NEEDS_ACTION,
@@ -66,212 +63,44 @@ def load_golden(path: Path) -> Golden:
     return Golden.model_validate(yaml.safe_load(path.read_text(encoding="utf-8")))
 
 
-# --- AWS CLI 검사 ---
-
-_GLOBAL_WITH_VALUE = frozenset(
-    {
-        "region",
-        "profile",
-        "output",
-        "query",
-        "endpoint-url",
-        "ca-bundle",
-        "color",
-        "cli-read-timeout",
-        "cli-connect-timeout",
-        "cli-binary-format",
-    }
-)
-_GLOBAL_FLAGS = frozenset(
-    {
-        "debug",
-        "no-verify-ssl",
-        "no-paginate",
-        "no-sign-request",
-        "no-cli-pager",
-        "cli-auto-prompt",
-        "no-cli-auto-prompt",
-    }
-)
-_COMMON_OPTIONS = frozenset(
-    {
-        "cli-input-json",
-        "cli-input-yaml",
-        "generate-cli-skeleton",
-        "starting-token",
-        "page-size",
-        "max-items",
-    }
-)
-_SERVICE_ALIASES = {"s3api": "s3", "configservice": "config"}
-_HIGH_LEVEL = frozenset({"s3", "configure", "help", "history", "deploy", "ddb"})
-# CLI가 덧붙인 옵션 (botocore 모델에 없는 사용자 편의 옵션)
-_SG_SHORTHAND = frozenset({"protocol", "port", "cidr", "source-group", "group-owner"})
-_CUSTOM_OPTIONS: dict[tuple[str, str], frozenset[str]] = {
-    ("ec2", "AuthorizeSecurityGroupIngress"): _SG_SHORTHAND,
-    ("ec2", "AuthorizeSecurityGroupEgress"): _SG_SHORTHAND,
-    ("ec2", "RevokeSecurityGroupIngress"): _SG_SHORTHAND,
-    ("ec2", "RevokeSecurityGroupEgress"): _SG_SHORTHAND,
-    ("ec2", "RunInstances"): frozenset(
-        {
-            "count",
-            "secondary-private-ip-addresses",
-            "secondary-private-ip-address-count",
-            "associate-public-ip-address",
-        }
-    ),
-    ("iam", "CreateVirtualMFADevice"): frozenset({"outfile", "bootstrap-method"}),
-    # `Endpoint`는 전역 `--endpoint-url`과 겹치지 않게 CLI에서 이름이 바뀐다
-    ("sns", "Subscribe"): frozenset({"notification-endpoint"}),
-}
 # 증적의 권한 출처 "group:<그룹 이름>". 그룹 정책을 바꾸는 조치도 그 사용자를 대상으로 한다
 _VIA_GROUP = re.compile(r'"group:([^"]+)"')
 _RDS_CLUSTER_PREFIX = "cluster:"  # RDS 클러스터 finding의 리소스 "cluster:<식별자>"
 _RDS_CLUSTER_SNAPSHOT_PREFIX = "cluster-snapshot:"  # RDS-006 "cluster-snapshot:<식별자>"
 _ELB_CLASSIC_PREFIX = "classic:"  # Classic 로드 밸런서 finding의 리소스 "classic:<이름>"
 _BACKUP_PLAN_PREFIX = "backup-plan:"  # BKP-002 "backup-plan:<이름>"
-_WRITE_PREFIXES = (
-    "Put",
-    "Delete",
-    "Revoke",
-    "Authorize",
-    "Modify",
-    "Update",
-    "Attach",
-    "Detach",
-    "Disassociate",
-    "Release",
-    "Enable",
-    "Disable",
-    "Create",
-    "Stop",
-    "Start",
-    "Remove",
-    "Associate",
-    "Replace",
-    "Set",
-    "Deactivate",
-    "Add",
-    "Reset",
-)
-
-CliStatus = Literal["valid", "invalid", "unverifiable"]
 
 
-@dataclass(frozen=True)
-class CliCommand:
-    text: str
-    status: CliStatus
-    service: str | None = None  # botocore 서비스 이름
-    operation: str | None = None  # botocore 작업 이름
-    problem: str | None = None
+# --- 조치 명령 검사 (공급자가 넘긴다, ADR-057) ---
+
+
+class CheckedCommand(Protocol):
+    """검사한 조치 명령 하나."""
 
     @property
-    def action(self) -> str | None:
-        return f"{self.service}:{self.operation}" if self.service and self.operation else None
+    def text(self) -> str: ...
 
     @property
-    def is_write(self) -> bool:
-        return self.status == "valid" and (self.operation or "").startswith(_WRITE_PREFIXES)
+    def status(self) -> Literal["valid", "invalid", "unverifiable"]: ...
+
+    @property
+    def problem(self) -> str | None: ...
+
+    @property
+    def action(self) -> str | None: ...  # "서비스:작업" (정답 데이터와 같은 형식)
+
+    @property
+    def is_write(self) -> bool: ...
 
 
-@cache
-def _session() -> Any:
-    return botocore.session.get_session()
+class CliChecker(Protocol):
+    """공급자의 조치 명령 검사기. AWS는 `kompass.providers.aws.cli_check.AwsCliChecker`."""
 
+    def parse(self, lines: Iterable[str]) -> Sequence[CheckedCommand]: ...
 
-@cache
-def _services() -> frozenset[str]:
-    return frozenset(_session().get_available_services())
-
-
-@cache
-def _operations(service: str) -> dict[str, str]:
-    model = _session().get_service_model(service)
-    return {xform_name(name, "-"): name for name in model.operation_names}
-
-
-@cache
-def _options(service: str, operation: str) -> frozenset[str]:
-    shape = _session().get_service_model(service).operation_model(operation).input_shape
-    names: set[str] = set()
-    for member, member_shape in shape.members.items() if shape else []:
-        option = xform_name(member, "-")
-        names.add(option)
-        if member_shape.type_name == "boolean" or _is_boolean_value(member_shape):
-            names.add(f"no-{option}")
-    return frozenset(
-        names
-        | _GLOBAL_WITH_VALUE
-        | _GLOBAL_FLAGS
-        | _COMMON_OPTIONS
-        | _CUSTOM_OPTIONS.get((service, operation), frozenset())
-    )
-
-
-def _is_boolean_value(shape: Any) -> bool:
-    """`{Value: boolean}` 구조체. CLI는 이를 `--x`/`--no-x` 플래그로 받는다
-    (예: `ec2 modify-subnet-attribute --no-map-public-ip-on-launch`)."""
-    members = getattr(shape, "members", None) or {}
-    return list(members) == ["Value"] and members["Value"].type_name == "boolean"
-
-
-def split_commands(text: str) -> list[list[str]]:
-    """명령 문자열에서 `aws` 명령을 토큰 목록으로 꺼낸다. `&&`, `|`, `;`, `$( )` 안의 명령도 꺼낸다.
-
-    따옴표는 지키고, `<관리자_IP>` 같은 자리표시자는 구분자로 보지 않는다.
-    따옴표가 맞지 않으면 ValueError.
-    """
-    lexer = shlex.shlex(text.replace("\\\n", " "), posix=True, punctuation_chars="();|&")
-    lexer.whitespace_split = True
-    commands: list[list[str]] = []
-    current: list[str] = []
-    for token in lexer:
-        if token and set(token) <= set("();|&"):
-            commands.append(current)
-            current = []
-        else:
-            current.append(token.removeprefix("$") if not current else token)
-    commands.append(current)
-    return [c for c in commands if c and c[0] == "aws"]
-
-
-def check_command(tokens: Sequence[str], text: str) -> CliCommand:
-    rest = list(tokens[1:])
-    while rest and rest[0].startswith("--"):  # aws --region x ec2 ...
-        name = rest.pop(0)[2:].split("=")[0]
-        if name in _GLOBAL_WITH_VALUE and rest:
-            rest.pop(0)
-    if len(rest) < 2:
-        return CliCommand(text, "invalid", problem="서비스나 작업이 없음")
-    service_cli, operation_cli, *args = rest
-    if service_cli in _HIGH_LEVEL or operation_cli == "wait":
-        return CliCommand(text, "unverifiable", problem="botocore 모델 밖의 CLI 명령")
-    service = _SERVICE_ALIASES.get(service_cli, service_cli)
-    if service not in _services():
-        return CliCommand(text, "invalid", problem=f"없는 서비스: {service_cli}")
-    operation = _operations(service).get(operation_cli)
-    if operation is None:
-        return CliCommand(text, "invalid", service, problem=f"없는 작업: {operation_cli}")
-    allowed = _options(service, operation)
-    for arg in args:
-        if arg.startswith("--"):
-            name = arg[2:].split("=")[0]
-            if name not in allowed:
-                return CliCommand(text, "invalid", service, operation, f"없는 옵션: --{name}")
-    return CliCommand(text, "valid", service, operation)
-
-
-def parse_cli(lines: Iterable[str]) -> list[CliCommand]:
-    commands: list[CliCommand] = []
-    for line in lines:
-        try:
-            parsed = split_commands(line)
-        except ValueError:
-            commands.append(CliCommand(line, "invalid", problem="따옴표가 맞지 않음"))
-            continue
-        commands += [check_command(tokens, line) for tokens in parsed]
-    return commands
+    def to_action(self, operation: str) -> str | None:
+        """수집 오류의 오퍼레이션 이름을 정답 데이터의 작업 형식으로. 모르는 이름이면 None."""
+        ...
 
 
 # --- 인용 ---
@@ -374,7 +203,14 @@ def case_group(case: EvalCase) -> RuleGroup:
     return group
 
 
-def grade(outcome: CaseOutcome, golden: Golden, lookup: SourceLookup) -> Grade:
+def grade(
+    outcome: CaseOutcome,
+    golden: Golden,
+    lookup: SourceLookup,
+    *,
+    rule_titles: Mapping[str, str],
+    cli: CliChecker,
+) -> Grade:
     case, final = outcome.case, outcome.explanation.explanation
     report = case_report(case)
     group = case_group(case)
@@ -382,7 +218,7 @@ def grade(outcome: CaseOutcome, golden: Golden, lookup: SourceLookup) -> Grade:
     kisa_codes, isms_codes = set(mapping.kisa), set(mapping.isms_p)
 
     # 인용
-    prepared = prepare_request(group, lookup, report_names(report))
+    prepared = prepare_request(group, lookup, report_names(report), rule_titles)
     first_problems = check_draft(outcome.first_draft, prepared, lookup)
     first_cites = outcome.first_draft.citations
     valid_first = [
@@ -406,10 +242,10 @@ def grade(outcome: CaseOutcome, golden: Golden, lookup: SourceLookup) -> Grade:
         )
 
     # 조치
-    commands = parse_cli(final.remediation.aws_cli)
+    commands = cli.parse(final.remediation.aws_cli)
     checked = [c for c in commands if c.status != "unverifiable"]
     actions = {c.action for c in commands if c.status == "valid"}
-    required = _required_actions(group.findings, golden, case.rule_id)
+    required = _required_actions(group.findings, golden, case.rule_id, cli)
     covered = [bool(actions & set(options)) for options in required.values()]
     targets = _targets(group.findings)
     # 점검 권한 부여(ERROR 조치)는 finding 리소스가 아니라 점검 주체를 바꾸므로 제외한다
@@ -470,7 +306,9 @@ def _valid_citation(
     )
 
 
-def _required_actions(findings: Sequence[Any], golden: Golden, rule_id: str) -> dict[str, set[str]]:
+def _required_actions(
+    findings: Sequence[Any], golden: Golden, rule_id: str, cli: CliChecker
+) -> dict[str, set[str]]:
     """해설 대상 상태별 정답 작업. ERROR는 권한 부여 또는 거부된 조회 작업의 재실행."""
     rule = golden.rules[rule_id]
     required: dict[str, set[str]] = {}
@@ -480,7 +318,7 @@ def _required_actions(findings: Sequence[Any], golden: Golden, rule_id: str) -> 
             required[status.value] = set(rule.actions_for(status))
     if Status.ERROR in statuses:
         denied = {
-            _iam_action_to_botocore(e["operation"])
+            cli.to_action(e["operation"])
             for f in findings
             if f.status == Status.ERROR
             for e in _evidence_errors(f.evidence)
@@ -496,14 +334,6 @@ def _evidence_errors(evidence: dict[str, Any]) -> list[dict[str, Any]]:
         if isinstance(item, dict):
             errors += item.get("errors", [])
     return errors
-
-
-def _iam_action_to_botocore(operation: str) -> str | None:
-    """`cloudtrail:DescribeTrails` → 같은 형식. 서비스 접두어가 botocore 이름과 다르면 None."""
-    service, _, name = operation.partition(":")
-    if service not in _services() or name not in _operations(service).values():
-        return None
-    return f"{service}:{name}"
 
 
 def _targets(findings: Sequence[Any]) -> set[str]:

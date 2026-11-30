@@ -11,8 +11,9 @@ from mcp import Client
 from kompass.agent.mcp_server import FINDINGS_TOOL, McpSession, build_server
 from kompass.core.models import AgentToolCall, AuditReport, Status
 from kompass.providers.aws import tools
-from kompass.providers.aws.tools import Tool, ToolContext, ToolResult
-from tests.agent.conftest import ACCOUNT, REGION, admin
+from kompass.providers.aws.tools import AwsToolset, Tool, ToolContext, ToolResult
+from kompass.providers.registry import rule_titles
+from tests.providers.aws.tool_context import ACCOUNT, REGION, admin
 from tests.reporters.sample import finding, sample_report
 
 
@@ -36,7 +37,13 @@ def _report(group: str) -> AuditReport:
 @pytest.fixture
 def session(context: ToolContext, tmp_path: Path) -> tuple[McpSession, str]:
     group = _open_group()
-    return McpSession(_report(group), context, tmp_path / "mcp.jsonl", max_calls=3), group
+    return McpSession(
+        _report(group),
+        AwsToolset(context),
+        tmp_path / "mcp.jsonl",
+        max_calls=3,
+        rule_titles=rule_titles(),
+    ), group
 
 
 def _calls(script: Any, session: McpSession) -> Any:
