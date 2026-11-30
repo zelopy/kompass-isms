@@ -601,7 +601,7 @@
   - import 방향 규칙. 테스트로 강제한다 (`ast`로 import 문을 검사, 새 의존성 없음).
     - `core`, `standards`, `interpreter`, `reporters`, `evals`, `agent`(도구 구현 제외)는 `kompass.providers.*`와 `boto3`·`botocore`·`azure`·`msgraph`·`google`을 import하지 않는다.
     - 공급자 패키지끼리는 서로 import하지 않는다. 둘 이상이 쓸 코드는 클라우드와 무관한 순수 함수일 때만 `core`로 올린다 (예: CIDR 전체 개방 판단, 포트 범위 겹침 계산).
-    - 공급자 구현을 고르는 곳은 `providers/registry.py`, `cli.py`, `pipeline.py`뿐이다.
+    - 공급자 구현을 고르는 곳은 `providers/registry.py`, `cli.py`, `pipeline.py`뿐이다. 공용 코드는 레지스트리도 import하지 않는다. 레지스트리를 import하면 모든 공급자와 SDK가 함께 불려 오고 순환 import가 생길 수 있다. 공용 코드가 공급자 정보(룰 제목 등)를 써야 하면 이 세 곳이 인자로 넘긴다.
   - `Provider` 프로토콜. 공급자가 공용 코드에 넘기는 것은 다음뿐이다.
     - `name`(`aws`·`azure`·`gcp`)과 보고서 라벨(점검 대상 단위 "계정"·"구독"·"프로젝트", 위치 단위 "리전"·"로케이션", 조치 명령 도구 이름)
     - `open_scan(options) -> ScanTarget`: 읽기 전용 가드가 걸린 세션만 만든다. 세션 단계 실패는 `SessionError`다 (ADR-021).
@@ -623,7 +623,15 @@
     - `Finding.region`은 이름을 바꾸지 않고 "위치(리전·로케이션·존)"로 뜻만 넓힌다. 전역 리소스는 지금처럼 `None`이다. `Finding.key`, 리포터, 뷰어, 평가셋이 이 이름에 의존한다.
     - `Remediation.aws_cli`는 `commands: list[{tool, text}]`로 바꾼다 (`tool`: `aws-cli`·`az`·`gcloud`). LLM 응답 스키마가 바뀌므로 Azure 해설을 만들 때 바꾸고 평가셋을 다시 실행한다. 그 전까지 다른 공급자의 해설은 이 필드를 비워 둔다.
     - v1 파일은 기한 없이 계속 읽는다 (사용자 결정, 2026-11-30). 읽기만 지원하고 새로 쓰는 파일은 v2다. 불러올 때 `provider="aws"`, `scope_id=account_id`로 바꾼다. 해시 대조(ADR-022)는 저장된 바이트 기준이라 영향이 없다.
-  - 저장 경로 (ADR-022·027 일부 대체). `reports/snapshots/<provider>/<scope_id>/<scan_id>/`, `reports/findings/<provider>/<scope_id>/`(해설·조사·증적 검토도 같은 방식). 사람이 보는 보고서는 얕은 위치를 유지해 `reports/<provider>-<scope_id>/`(예: `reports/aws-123456789012/`)에 둔다 (사용자 결정, 2026-11-30). 한 단계 폴더라 찾기 쉽고, 폴더 이름만 보고 공급자를 알 수 있다. 기존 경로(`reports/snapshots/<12자리>/`)도 AWS로 읽는다. CLI의 `--account-id`는 `--scope`로 바꾸고 기존 이름은 별칭으로 남긴다.
+  - 저장 경로 (ADR-022·027 일부 대체). `reports/snapshots/<provider>/<scope_id>/<scan_id>/`, `reports/findings/<provider>/<scope_id>/`(해설·조사·증적 검토도 같은 방식). 사람이 보는 보고서는 얕은 위치를 유지해 `reports/<provider>-<scope_id>/`(예: `reports/aws-123456789012/`)에 둔다 (사용자 결정, 2026-11-30). 한 단계 폴더라 찾기 쉽고, 폴더 이름만 보고 공급자를 알 수 있다. 기존 경로(`reports/snapshots/<12자리>/`)도 AWS로 읽는다. 최근 점검·판정 결과를 찾을 때는 기존 경로와 새 경로를 함께 보고, 판정 결과·해설·조사·증적 검토의 경로는 한 함수에서 정한다. 해설을 붙일 때 파일이 없으면 조용히 넘어가므로(`pipeline._attach`), 경로가 어긋나면 해설이 보고서에서 빠지기 때문이다.
+  - CLI 구조 (사용자 결정, 2026-11-30).
+    - 클라우드에 접속하는 명령(`collect`, `scan`, `investigate`, `mcp`)은 공급자 하위 명령으로 둔다: `kompass aws scan --profile …`, `kompass azure scan --subscription …`. 공급자 패키지가 자기 인증·대상 옵션을 정의하고(`providers/<공급자>/cli.py`), 옵션을 세션 설정으로 바꾼 뒤에는 공용 `pipeline` 흐름을 쓴다. 공통 옵션(`--store`, `--config`, `--report`, `--fail-on` 등)은 한 곳에서 정의해 함께 쓴다.
+    - 저장 파일만 읽는 명령(`evaluate`, `report`, `evidence`, `explain`, `review-evidence`)은 지금처럼 최상위에 둔다. 공급자는 저장 파일에서 정한다.
+    - 기존 명령은 계속 동작한다. 최상위 `kompass scan`·`collect`·`investigate`·`mcp`는 `kompass aws …`의 별칭이며, 실행할 때 `kompass aws …`를 쓰라고 안내만 하고 결과는 같다. 매뉴얼·실습 테스트·사용자 스크립트가 이 형식을 쓴다.
+    - 점검 대상 고르기: 저장된 대상이 여럿이면 `--target <provider>-<scope_id>`(보고서 폴더 이름과 같음, 예: `aws-123456789012`)로 고른다. `--account-id`는 AWS 대상을 고르는 별칭으로 남긴다. 이 결정으로 앞서 적은 `--scope` 옵션은 두지 않는다.
+    - `investigate`·`mcp`는 판정 결과의 공급자와 명령의 공급자가 다르면 시작하지 않는다 (다른 계정이면 중단하는 규칙과 같음).
+    - 시점: 공급자를 저장 파일에서 알아내려면 스키마 v2가 필요하므로 4단계에서 한다. 3단계에서는 CLI 동작을 바꾸지 않는다.
+    - 이유: 인증·대상 옵션이 공급자마다 완전히 달라서, 명령 하나에 `--provider`를 두면 도움말에 모든 공급자의 옵션이 섞이고 맞지 않는 조합을 코드로 막아야 한다. CLI 한 곳이 모든 공급자를 알게 되어 공급자 분리와도 맞지 않는다.
   - 읽기 전용 가드 계약 (ADR-004 일반화).
     - 공급자의 `open_scan`이 만든 세션으로는 허용 목록 밖의 호출이 `ReadOnlyViolation`으로 막혀야 한다. 공급자마다 같은 계약 테스트(쓰기 API를 부르면 막히는지, 허용 API는 통과하는지)를 둔다.
     - AWS는 지금 방식(`Describe`·`Get`·`List` 접두사 + 예외 목록, ADR-020·036)을 그대로 쓴다.
@@ -635,11 +643,21 @@
     - 한 파일에 예전 모양과 `aws:`가 함께 있으면 판정 전에 멈춘다 (종료 코드 2). 같은 기준값이 두 곳에 있으면 어느 값을 적용했는지 모호하다. 모르는 키에서 멈추는 지금 규칙과 같은 이유다.
     - 공급자별 섹션 모델은 `providers/<공급자>/settings.py`에 두고, `llm` 등 공용 섹션은 `kompass/config.py`에 남긴다. 판정 결과에 남기는 기준값(`settings`)은 점검한 공급자의 것과 공용 섹션만이다.
   - 문구. LLM 시스템 프롬프트의 "AWS"는 공급자 라벨로 바꾼다. 보고서 라벨("계정", "점검 리전 (EC2·VPC)", "AWS CLI")은 공급자 라벨에서 받는다. 공급자를 바꾸지 않는 한 AWS 보고서 문구는 지금과 같다.
-  - 진행 순서. 각 단계는 테스트·ruff·mypy를 통과한 뒤 넘어간다. 2~6단계는 AWS 동작을 바꾸지 않는다.
+  - 경계 정리(3단계) 세부 (2026-11-30 검토 보충).
+    - 룰 카탈로그: 공용 코드 5곳(`interpreter/explainer.py`·`assessor.py`, `reporters/_format.py`, `agent/investigator.py`·`mcp_server.py`)은 룰 제목·심각도를 찾으려고 AWS 룰 목록을 읽는다. 룰 ID가 모든 공급자에서 유일하므로, 레지스트리가 모든 공급자의 룰을 ID로 찾는 카탈로그를 만들고 `cli`·`pipeline`이 인자로 넘긴다. 이 인자는 기본값 없는 필수 인자다. 제목을 못 찾으면 룰 ID나 빈 문자열로 대체하는 코드라서, 기본값을 두면 연결을 빠뜨려도 오류 없이 제목만 사라진다.
+    - 읽기 전용 가드 예외: `ReadOnlyViolation`은 `core/guard.py`에 하나만 두고, AWS 가드는 그 클래스를 가져와 내보낸다. 클래스가 둘이 되면 `agent/toolbox.py`의 `except ReadOnlyViolation`이 놓치고 바로 아래 `except Exception`이 "도구 실행 실패"로 받아, 가드 위반을 감춘 채 조사가 계속된다 (원칙 2).
+    - 조사 도구: `Tool`·`ToolResult`·`ToolInputError`·`call_tool`·입력 검사는 `agent/`로, AWS 도구 12개 구현과 `ToolContext`는 `providers/aws/tools.py`에 둔다. 도구 목록 순서(LLM·MCP 클라이언트에 보이는 순서)는 지금과 같다.
+    - collector와 실행기: "점검 대상을 받아 스냅샷을 돌려주는" collector 인터페이스와 룰 실행기(`evaluate`)를 `core`로 옮기고, AWS 레지스트리에는 룰 목록만 남긴다. 룰·collector 순서는 지금과 같다 (finding 순서, `--service` 도움말).
+    - 평가 채점기: `evals/grader.py`가 AWS CLI 명령 검증에 botocore를 import한다. 검증기를 `providers/aws/`로 옮기고 채점기는 넘겨받은 검증기를 쓴다 (필수 인자).
+    - `Provider` 프로토콜은 지금 쓰는 것만 둔다: 이름, collector 목록, 룰 목록, 조사 도구. 커버리지·식별자 체계·기준값은 그것을 쓰는 단계에서 더한다. `AwsProvider`가 프로토콜을 만족하는지는 mypy가 검사한다.
+    - import 규칙 테스트는 함수 안 import, `TYPE_CHECKING` import, `importlib.import_module` 문자열까지 본다. SDK 목록은 `boto3`·`botocore`·`moto`·`azure`·`msgraph`·`google`. 검사 대상은 `kompass/`이고 테스트 코드는 뺀다. 룰 ID가 공급자 전체에서 유일한지, AWS 룰이 `AZ`·`GC` 접두사를 쓰지 않는지도 검사한다.
+    - 알려진 위반 목록: 다음 단계로 넘기는 위반은 테스트의 예외 목록에 적는다. 목록에 없는 위반이 생겨도, 목록의 위반이 이미 고쳐졌는데 남아 있어도 실패하므로 목록은 줄어들기만 한다. 3단계를 마칠 때 남는 예외는 `core/snapshots.py`(AWS `ScanContext` 사용, 4단계 스키마 v2에서 해소)뿐이어야 한다.
+    - 동작 확인: 테스트 수 통과만으로는 위 경우(제목 누락 등)를 다 잡지 못한다. 바꾸기 전 커밋에서 가공 데이터로 findings.json, 보고서 4종, 해설·종합 평가·추가 조사의 LLM 전송 내용(가짜 LLM으로 받음), MCP 도구 목록, CLI 도움말을 만들어 두고, 바꾼 뒤 바이트 단위로 비교해 차이가 없어야 한다. 공개 데모도 바뀌지 않아야 한다. 실습 계정 점검 전후 비교는 사용자가 한다 (점검 ID·시각을 뺀 findings.json이 같아야 함).
+  - 진행 순서. 각 단계는 테스트·ruff·mypy를 통과한 뒤 넘어간다. 2~3단계는 출력이 바이트 단위로 같다. 4~6단계는 저장 형식·경로·CLI 명령 모양이 바뀌지만 판정 결과(상태·메시지·증적)는 같고, 기존 파일·명령·설정은 계속 동작한다. 단계마다 같은 출력 비교로 예상한 차이만 나는지 확인한다.
     1. 이 ADR 채택
     2. 이동만 하는 커밋: `git mv`로 AWS 코드를 `providers/aws/`, 공용 코드를 `core/`·`standards/`로 옮기고 import 경로만 고친다. 커밋 전에 사용자에게 diff를 보인다.
-    3. 경계 정리: import 규칙 테스트를 더하고 위반을 고친다 (`pipeline`의 collector 목록과 룰 레지스트리를 `Provider` 경유로).
-    4. 스키마 v2와 v1 호환 로더, 저장 경로
+    3. 경계 정리: import 규칙 테스트를 더하고 위반을 고친다 (위 "경계 정리 세부").
+    4. 스키마 v2와 v1 호환 로더, 저장 경로, CLI 공급자 하위 명령과 별칭, HTML 뷰어·MCP 출력의 필드 이름
     5. 공급자별 커버리지·룰 매핑·증적 요청 분리
     6. 오류 분류·마스킹 식별자 체계·가드 계약 테스트를 공용 부품으로 추출
     7. 새 공급자(Azure) 뼈대: 의존성·가드 방식·첫 collector와 룰은 별도 ADR
