@@ -226,12 +226,14 @@ class Rule(Protocol):
 
 `snapshots.py`가 점검 결과를 파일로 남긴다 (ADR-003, ADR-022, ADR-027).
 
-저장 위치와 결과 파일 경로는 [MANUAL.md 12장](MANUAL.md#12-결과물-구조)이 정본이다. 어느 폴더에서 실행해도 결과가 저장소 최상위의 `reports/` 한곳에 모인다 (ADR-027). 스냅샷은 `reports/snapshots/<account_id>/<scan_id>/`에 서비스별 JSON과 `scan.json`(ScanManifest: 계정, 호출자, 리전, kompass 버전, 시작·종료 시각, 파일별 SHA-256)으로 저장한다.
+저장 위치와 결과 파일 경로는 [MANUAL.md 12장](MANUAL.md#12-결과물-구조)이 정본이다. 어느 폴더에서 실행해도 결과가 저장소 최상위의 `reports/` 한곳에 모인다 (ADR-027). 스냅샷은 `reports/snapshots/<공급자>/<대상 ID>/<scan_id>/`에 서비스별 JSON과 `scan.json`(ScanManifest: 공급자·대상, 수행 주체, 위치, kompass 버전, 시작·종료 시각, 파일별 SHA-256)으로 저장한다.
+
+- 위치 규칙은 `SnapshotStore` 한곳에 있다 (ADR-057): 기계가 읽는 결과는 `<root>/<종류>/<공급자>/<대상 ID>/`, 사람이 보는 보고서는 `<root>/<공급자>-<대상 ID>/`(`Target.name`). 형식 버전 1 위치(`<root>/<종류>/<12자리 계정 ID>/`)도 읽는다. 결과를 찾을 때는 `find`(새 위치 → 버전 1 위치), 쓸 때는 `target_dir`만 쓴다. 해설·조사·증적 검토는 파일이 없으면 경고 없이 붙이지 않으므로, 읽는 위치를 `pipeline.existing_artifact` 하나로만 정한다.
 
 - `scan.json`은 맨 마지막에 쓴다. 이 파일이 없는 폴더는 중단된 점검이므로 불러오지 않는다.
 - 불러올 때 파일별 SHA-256을 `scan.json`과 대조해 손상·수정을 찾는다. 증적 신뢰성을 위한 장치이며, `scan.json` 자체까지 바꾸는 의도적 위조는 막지 못한다.
 - 모든 파일은 UTF-8로 쓰고, 임시 파일에 쓴 뒤 이름을 바꾼다. 점검 폴더는 이미 있으면 덮어쓰지 않고 실패하며, POSIX에서는 소유자 전용 권한(0700)으로 만든다.
-- 최신 점검 찾기는 완료된 점검 중 시작 시각이 가장 늦은 것이다. 계정을 지정하지 않았는데 여러 계정의 점검이 있으면 오류를 낸다.
+- 최신 점검 찾기는 완료된 점검 중 시작 시각이 가장 늦은 것이다 (두 배치를 함께 본다). 대상을 지정하지 않았는데 여러 대상의 점검이 있으면 오류를 낸다.
 - `format_version`을 기록하고, 모르는 버전은 불러오지 않는다. 지금은 버전 2다 (ADR-057). 버전 1(AWS 전용: `account_id`, `partition`, `caller_arn`, `home_region`, `regions`, `excluded_regions`)은 기한 없이 읽으며, 불러올 때 `provider="aws"`, `scope_id`, `provider_details.partition`, `principal`, `home_location`, `locations`, `excluded_locations`로 바꾼다. 버전 2 파일에 예전 필드가 섞이면 바꾸지 않고 검증 오류로 드러낸다.
 - 오래된 스냅샷은 자동으로 지우지 않는다.
 

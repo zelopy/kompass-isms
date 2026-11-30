@@ -237,7 +237,7 @@ def build_server(session: McpSession) -> Server[Any]:
 def default_log_path(root: Path, report: AuditReport, now: datetime | None = None) -> Path:
     stamp = (now or datetime.now(UTC)).strftime("%Y%m%dT%H%M%SZ")
     scan = report.scan
-    return root / "mcp" / scan.scope_id / f"{scan.scan_id}.{stamp}.mcp.jsonl"
+    return root / "mcp" / scan.provider / scan.scope_id / f"{scan.scan_id}.{stamp}.mcp.jsonl"
 
 
 def serve_stdio(server: Server[Any]) -> None:

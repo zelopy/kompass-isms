@@ -26,7 +26,7 @@ from kompass.core.models import (
     Status,
 )
 from kompass.core.rules.engine import evaluate
-from kompass.core.snapshots import SnapshotStore, load_scan
+from kompass.core.snapshots import SNAPSHOTS_DIR, SnapshotStore, Target, load_scan
 from kompass.providers.base import Provider
 from kompass.reporters.html_reporter import render_html
 from kompass.reporters.json_reporter import render_json
@@ -39,7 +39,15 @@ FINDINGS_DIR = "findings"
 EXPLANATIONS_DIR = "explanations"
 INVESTIGATIONS_DIR = "investigations"
 EVIDENCE_REVIEWS_DIR = "evidence-reviews"
-SNAPSHOTS_DIR = "snapshots"
+
+# 결과 종류 → (폴더, 파일 이름 뒤붙임). 위치 규칙은 `SnapshotStore`가 한곳에서 정한다 (ADR-057)
+ARTIFACTS: dict[str, tuple[str, str]] = {
+    "findings": (FINDINGS_DIR, ".findings.json"),
+    "explanations": (EXPLANATIONS_DIR, ".explanations.json"),
+    "investigations": (INVESTIGATIONS_DIR, ".investigation.json"),
+    "evidence_review": (EVIDENCE_REVIEWS_DIR, ".evidence-review.json"),
+    "evidence_preview": (EVIDENCE_REVIEWS_DIR, ".evidence-preview.md"),
+}
 
 # 보고서 형식 → (파일 확장자, 렌더러). 렌더러는 보고서와 룰 ID → 제목을 받는다
 Renderer = Callable[[AuditReport, Mapping[str, str]], str | bytes]
@@ -112,8 +120,25 @@ def evaluate_scan(
     return manifest, report
 
 
+def artifact_path(store: SnapshotStore, kind: str, target: Target, scan_id: str) -> Path:
+    """결과 파일을 새로 쓰는 위치: `<root>/<종류>/<공급자>/<대상 ID>/<점검 ID><뒤붙임>`."""
+    directory, suffix = ARTIFACTS[kind]
+    return store.target_dir(directory, target) / f"{scan_id}{suffix}"
+
+
+def existing_artifact(store: SnapshotStore, kind: str, target: Target, scan_id: str) -> Path:
+    """결과 파일을 읽는 위치. 새 위치에 없으면 형식 버전 1 위치를 보고, 둘 다 없으면 새 위치.
+
+    해설·조사·증적 검토를 붙일 때 파일이 없으면 조용히 넘어가므로, 읽는 위치와 쓰는 위치가
+    어긋나지 않게 이 함수 하나로만 찾는다.
+    """
+    directory, suffix = ARTIFACTS[kind]
+    name = f"{scan_id}{suffix}"
+    return store.find(directory, target, name) or artifact_path(store, kind, target, scan_id)
+
+
 def default_findings_path(store: SnapshotStore, report: EvaluationReport) -> Path:
-    return store.root / FINDINGS_DIR / report.scope_id / f"{report.scan_id}.findings.json"
+    return artifact_path(store, "findings", Target.of(report), report.scan_id)
 
 
 def write_report(
@@ -136,23 +161,16 @@ def exceeds(report: EvaluationReport, fail_on: str | None) -> bool:
     return any(f.status in statuses for f in report.findings)
 
 
-def latest_findings(store: SnapshotStore, account_id: str | None = None) -> Path | None:
-    """가장 최근에 판정한 결과 파일. 계정이 여럿인데 지정하지 않으면 ValueError."""
-    root = store.root / FINDINGS_DIR
-    if not root.is_dir():
+def latest_findings(store: SnapshotStore, target: Target | None = None) -> Path | None:
+    """가장 최근에 판정한 결과 파일. 대상이 여럿인데 지정하지 않으면 ValueError."""
+    selected = store.select_target(FINDINGS_DIR, target)
+    if selected is None:
         return None
-    if account_id is None:
-        accounts = [p.name for p in root.iterdir() if p.is_dir()]
-        if len(accounts) > 1:
-            listed = ", ".join(sorted(accounts))
-            raise ValueError(
-                f"여러 계정의 판정 결과가 있습니다 ({listed}). "
-                "--account-id로 계정을 지정해 주십시오"
-            )
-        if not accounts:
-            return None
-        account_id = accounts[0]
-    files = sorted((root / account_id).glob("*.findings.json"))
+    files = sorted(
+        path
+        for directory in store.target_dirs(FINDINGS_DIR, selected)
+        for path in directory.glob("*.findings.json")
+    )
     if not files:
         return None
     return max(files, key=lambda p: _read_evaluation(p).evaluated_at)
@@ -168,7 +186,10 @@ def make_report(store: SnapshotStore, findings_path: Path) -> AuditReport:
     해당 점검의 스냅샷을 다시 불러와 해시를 대조한다. 증적이 바뀌었으면 보고서를 만들지 않는다.
     """
     evaluation = _read_evaluation(findings_path)
-    scan_path = store.root / SNAPSHOTS_DIR / evaluation.scope_id / evaluation.scan_id
+    target = Target.of(evaluation)
+    scan_path = store.find(SNAPSHOTS_DIR, target, evaluation.scan_id) or (
+        store.target_dir(SNAPSHOTS_DIR, target) / evaluation.scan_id
+    )
     manifest, _ = load_scan(scan_path)
     return build_report(manifest, evaluation, load_mappings())
 
@@ -199,25 +220,25 @@ def write_reports(
 
 
 def default_reports_dir(store: SnapshotStore, report: AuditReport) -> Path:
-    """사람이 보는 보고서는 저장 위치 바로 아래 계정 폴더에 둔다 (ADR-027)."""
-    return store.root / report.scan.scope_id
+    """사람이 보는 보고서는 저장 위치 바로 아래 `<공급자>-<대상 ID>/`에 둔다 (ADR-027·057)."""
+    return store.report_dir(Target.of(report.scan))
 
 
-def default_explanations_path(store: SnapshotStore, account_id: str, scan_id: str) -> Path:
-    return store.root / EXPLANATIONS_DIR / account_id / f"{scan_id}.explanations.json"
+def default_explanations_path(store: SnapshotStore, target: Target, scan_id: str) -> Path:
+    return artifact_path(store, "explanations", target, scan_id)
 
 
-def default_investigations_path(store: SnapshotStore, account_id: str, scan_id: str) -> Path:
-    return store.root / INVESTIGATIONS_DIR / account_id / f"{scan_id}.investigation.json"
+def default_investigations_path(store: SnapshotStore, target: Target, scan_id: str) -> Path:
+    return artifact_path(store, "investigations", target, scan_id)
 
 
-def default_evidence_review_path(store: SnapshotStore, account_id: str, scan_id: str) -> Path:
-    return store.root / EVIDENCE_REVIEWS_DIR / account_id / f"{scan_id}.evidence-review.json"
+def default_evidence_review_path(store: SnapshotStore, target: Target, scan_id: str) -> Path:
+    return artifact_path(store, "evidence_review", target, scan_id)
 
 
-def default_evidence_preview_path(store: SnapshotStore, account_id: str, scan_id: str) -> Path:
+def default_evidence_preview_path(store: SnapshotStore, target: Target, scan_id: str) -> Path:
     """전송 전 미리보기 (마스킹한 프롬프트). 로컬에서 확인용이며 커밋하지 않는다."""
-    return store.root / EVIDENCE_REVIEWS_DIR / account_id / f"{scan_id}.evidence-preview.md"
+    return artifact_path(store, "evidence_preview", target, scan_id)
 
 
 def attach_explanations(
@@ -227,7 +248,7 @@ def attach_explanations(
 
     해설 뒤에 다시 판정했으면 finding이 달라졌을 수 있으므로 붙이지 않고 경고한다.
     """
-    path = default_explanations_path(store, report.scan.scope_id, report.scan.scan_id)
+    path = existing_artifact(store, "explanations", Target.of(report.scan), report.scan.scan_id)
     return _attach(path, report, ExplanationReport, report.with_explanations, "해설", "explain")
 
 
@@ -235,7 +256,7 @@ def attach_investigations(
     store: SnapshotStore, report: AuditReport
 ) -> tuple[AuditReport, str | None]:
     """저장된 조사 결과가 이 판정 결과의 것이면 보고서에 붙인다 (해설과 같은 규칙)."""
-    path = default_investigations_path(store, report.scan.scope_id, report.scan.scan_id)
+    path = existing_artifact(store, "investigations", Target.of(report.scan), report.scan.scan_id)
     return _attach(
         path, report, InvestigationReport, report.with_investigations, "조사 결과", "investigate"
     )
@@ -245,7 +266,7 @@ def attach_evidence_reviews(
     store: SnapshotStore, report: AuditReport
 ) -> tuple[AuditReport, str | None]:
     """저장된 증적 검토가 이 판정 결과의 것이면 보고서에 붙인다 (해설과 같은 규칙)."""
-    path = default_evidence_review_path(store, report.scan.scope_id, report.scan.scan_id)
+    path = existing_artifact(store, "evidence_review", Target.of(report.scan), report.scan.scan_id)
     return _attach(
         path,
         report,

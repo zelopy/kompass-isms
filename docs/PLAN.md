@@ -177,11 +177,11 @@
     - 위반 (이동 시점, 8곳, 3단계에서 7곳 해소): 룰 제목 조회로 AWS 룰 목록을 읽는 `interpreter/explainer.py`·`assessor.py`, `reporters/_format.py`, `agent/investigator.py`·`mcp_server.py`. AWS 세션·도구를 쓰는 `core/snapshots.py`, `agent/toolbox.py`. botocore를 쓰는 `evals/grader.py`
   - [ ] 스키마 v2와 CLI (4단계)
     - [x] `provider`·`scope_id` 스키마, v1 읽기 호환 (기한 없음) (2026-12-01). `ScanTarget`·`Provider.scan_target`, 남은 경계 위반(`core/snapshots.py`) 해소, AWS 계정 ID 형식 검사는 AWS 공급자로. 디스크의 버전 1 점검·판정 결과로 재판정·보고서 테스트
-    - [ ] 저장 경로 `reports/<provider>-<scope_id>/`, 기존 경로 함께 찾기, 판정·해설·조사·증적 검토 경로를 한 함수에서
+    - [x] 저장 경로 `reports/<provider>-<scope_id>/`, 기존 경로 함께 찾기, 판정·해설·조사·증적 검토 경로를 한 함수에서 (2026-12-01). 기계용 결과는 `<종류>/<공급자>/<대상 ID>/`, 위치 규칙은 `SnapshotStore`, 읽는 위치는 `pipeline.existing_artifact`
     - [ ] CLI 공급자 하위 명령 `kompass aws scan|collect|investigate|mcp`, 공통 옵션 한 곳, 기존 최상위 명령은 별칭(안내만, 결과 같음)
     - [ ] `--target <provider>-<scope_id>`, `--account-id`는 AWS 별칭. 판정 결과와 명령의 공급자가 다르면 중단
     - [x] HTML 뷰어·MCP 출력의 필드 이름 (같은 커밋에서 스키마와 함께). MCP는 새 이름만 (사용자 결정, 2026-12-01)
-    - [ ] 호환 테스트: 옛 경로 점검으로 해설→보고서까지, 예전 명령·옵션
+    - [ ] 호환 테스트: 옛 경로 점검으로 해설→보고서까지(완료: 버전 1 파일·위치로 재판정·보고서, 버전 1 위치 해설 부착, 두 배치에 걸친 최근 점검), 예전 명령·옵션(남음)
   - [ ] 공급자별 커버리지(`coverage.yaml`)·룰 매핑·증적 요청 분리, COVERAGE.md 공급자별 표
   - [ ] 공용 부품 추출: 수집 오류 분류기, 마스킹 식별자 체계, 가드 계약 테스트
   - [ ] 기준값 `aws:` 아래로 이동, 예전 모양 읽기·안내, 섞이면 중단

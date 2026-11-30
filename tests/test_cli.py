@@ -110,7 +110,7 @@ def test_scan_writes_findings_and_summary(aws: None, store: Path) -> None:
     assert "수집 ec2: 수집 실패 0건" in result.output
     assert "SG-001" in result.output
     assert "건너뛴 룰" in result.output  # s3·iam을 수집하지 않았으므로
-    [findings] = (store / "findings" / "123456789012").glob("*.findings.json")
+    [findings] = (store / "findings" / "aws" / "123456789012").glob("*.findings.json")
     report = json.loads(findings.read_text(encoding="utf-8"))
     assert report["scope_id"] == "123456789012" and report["provider"] == "aws"
     assert {f["rule_id"] for f in report["findings"]} >= {"CT-001", "SG-001", "VPC-001"}
@@ -165,7 +165,7 @@ def test_evaluate_uses_config_file(aws: None, store: Path, tmp_path: Path) -> No
     result = runner.invoke(app, _scan_args(store))
     assert result.exit_code == 0
     assert "판정 기준: kompass.yaml" in result.output  # 현재 디렉터리의 kompass.yaml
-    [findings] = (store / "findings" / "123456789012").glob("*.findings.json")
+    [findings] = (store / "findings" / "aws" / "123456789012").glob("*.findings.json")
     report = json.loads(findings.read_text(encoding="utf-8"))
     assert report["settings"]["ec2"]["admin_ports"] == [2222]
 
@@ -220,7 +220,7 @@ def test_evaluate_without_scans(store: Path) -> None:
 
 
 def test_evaluate_incomplete_scan(store: Path) -> None:
-    incomplete = store / "snapshots" / "123456789012" / "20261014T000000Z-abcd"
+    incomplete = store / "snapshots" / "aws" / "123456789012" / "20261014T000000Z-abcd"
     incomplete.mkdir(parents=True)
     result = runner.invoke(app, ["evaluate", "--scan", str(incomplete), "--store", str(store)])
     assert result.exit_code == EXIT_SNAPSHOT
@@ -232,7 +232,7 @@ def test_evaluate_incomplete_scan(store: Path) -> None:
 def test_scan_with_reports(aws: None, store: Path) -> None:
     result = runner.invoke(app, _scan_args(store, "--report", "md", "--report", "xlsx"))
     assert result.exit_code == 0, result.output
-    reports = store / "123456789012"
+    reports = store / "aws-123456789012"
     assert len(list(reports.glob("*.md"))) == 1
     assert len(list(reports.glob("*.xlsx"))) == 1
     md = next(reports.glob("*.md")).read_text(encoding="utf-8")
@@ -244,7 +244,7 @@ def test_report_from_latest_findings(aws: None, store: Path) -> None:
     result = runner.invoke(app, ["report", "--store", str(store), "--format", "json"])
     assert result.exit_code == 0, result.output
     assert "판정 결과: " in result.output
-    [report] = (store / "123456789012").glob("*.report.json")
+    [report] = (store / "aws-123456789012").glob("*.report.json")
     data = json.loads(report.read_text(encoding="utf-8"))
     assert len(data["kisa_items"]) == 19
 
@@ -252,7 +252,7 @@ def test_report_from_latest_findings(aws: None, store: Path) -> None:
 def test_report_defaults_to_md_and_xlsx(aws: None, store: Path) -> None:
     assert runner.invoke(app, _scan_args(store)).exit_code == 0
     assert runner.invoke(app, ["report", "--store", str(store)]).exit_code == 0
-    suffixes = sorted(p.suffix for p in (store / "123456789012").iterdir())
+    suffixes = sorted(p.suffix for p in (store / "aws-123456789012").iterdir())
     assert suffixes == [".md", ".xlsx"]
 
 
@@ -264,7 +264,7 @@ def test_report_without_findings(store: Path) -> None:
 def test_report_refuses_tampered_snapshot(aws: None, store: Path) -> None:
     # 증적(스냅샷)이 판정 후 바뀌었으면 보고서를 만들지 않는다
     assert runner.invoke(app, _scan_args(store)).exit_code == 0
-    [snapshot] = (store / "snapshots" / "123456789012").glob("*/ec2.json")
+    [snapshot] = (store / "snapshots" / "aws" / "123456789012").glob("*/ec2.json")
     snapshot.write_text(snapshot.read_text(encoding="utf-8") + " ", encoding="utf-8")
     result = runner.invoke(app, ["report", "--store", str(store)])
     assert result.exit_code == EXIT_SNAPSHOT
@@ -362,7 +362,7 @@ def test_report_warns_about_stale_explanations(
 ) -> None:
     _scanned(store)
     assert runner.invoke(app, ["explain", "--store", str(store), "--yes"]).exit_code == 0
-    [scan_dir] = (store / "snapshots").glob("*/*")
+    [scan_dir] = (store / "snapshots").glob("*/*/*")
     evaluate = ["evaluate", "--store", str(store), "--scan", str(scan_dir)]
     assert runner.invoke(app, evaluate).exit_code == 0  # 다시 판정
     result = runner.invoke(app, ["report", "--store", str(store), "--format", "md"])
@@ -556,7 +556,7 @@ def test_evidence_writes_request_workbook(aws: None, store: Path) -> None:
     assert result.exit_code == 0, result.output
     assert "증적 요청: KISA 항목" in result.output and "초안입니다" not in result.output
     [path] = store.rglob("*.evidence.xlsx")
-    assert path.parent == store / "123456789012"
+    assert path.parent == store / "aws-123456789012"
     assert f"요청서: {path}" in result.output.replace("\n", "")
 
 
@@ -571,7 +571,7 @@ def test_report_html_format(aws: None, store: Path) -> None:
     _scanned(store)
     result = runner.invoke(app, ["report", "--store", str(store), "--format", "html"])
     assert result.exit_code == 0, result.output
-    [path] = (store / "123456789012").glob("*.html")
+    [path] = (store / "aws-123456789012").glob("*.html")
     payload = extract_payload(path.read_text(encoding="utf-8"))
     assert payload["report"]["scan"]["scope_id"] == "123456789012"
 
@@ -583,7 +583,7 @@ def test_report_open_calls_browser(aws: None, store: Path, monkeypatch: pytest.M
     args = ["report", "--store", str(store), "--format", "html", "--open"]
     result = runner.invoke(app, args)
     assert result.exit_code == 0, result.output
-    [path] = (store / "123456789012").glob("*.html")
+    [path] = (store / "aws-123456789012").glob("*.html")
     assert opened == [path]
 
 
@@ -606,7 +606,7 @@ def test_report_open_failure_warns(aws: None, store: Path, monkeypatch: pytest.M
     result = runner.invoke(app, args)
     assert result.exit_code == 0, result.output
     assert "브라우저를 열지 못했습니다" in result.output
-    [path] = (store / "123456789012").glob("*.html")
+    [path] = (store / "aws-123456789012").glob("*.html")
     assert str(path) in result.output.replace("\n", "")
 
 
@@ -781,11 +781,11 @@ def test_review_evidence_report_includes_review_section(
     args = _review_args(store, evidence_dir, terms_file, "--yes", "--report", "md")
     result = runner.invoke(app, args)
     assert result.exit_code == 0, result.output
-    [md] = (store / "123456789012").glob("*.md")
+    [md] = (store / "aws-123456789012").glob("*.md")
     text = md.read_text(encoding="utf-8")
     assert "## 증적 검토 (참고)" in text and "### CA-09-1 — 발췌 검증됨" in text
     # 나중에 report만 다시 만들어도 저장된 검토가 붙는다
     md.unlink()
     assert runner.invoke(app, ["report", "--store", str(store), "--format", "md"]).exit_code == 0
-    [md] = (store / "123456789012").glob("*.md")
+    [md] = (store / "aws-123456789012").glob("*.md")
     assert "## 증적 검토 (참고)" in md.read_text(encoding="utf-8")
