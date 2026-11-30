@@ -7,9 +7,9 @@ import boto3
 import pytest
 from moto import mock_aws
 
-from kompass.agent.tools import ToolContext
-from kompass.aws.guard import read_only_session
-from kompass.aws.session import ScanContext
+from kompass.providers.aws.guard import read_only_session
+from kompass.providers.aws.session import ScanContext
+from kompass.providers.aws.tools import ToolContext
 
 ACCOUNT = "123456789012"
 REGION = "ap-northeast-2"

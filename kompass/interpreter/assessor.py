@@ -17,9 +17,8 @@ from dataclasses import dataclass
 from importlib.resources import files
 from typing import Any
 
-from kompass.interpreter.llm import LLMProvider, Usage
-from kompass.interpreter.masking import Masker
-from kompass.models import (
+from kompass.core.masking import Masker
+from kompass.core.models import (
     NEEDS_ACTION,
     AuditReport,
     RiskAssessment,
@@ -27,8 +26,9 @@ from kompass.models import (
     RuleExplanation,
     TokenUsage,
 )
-from kompass.rules.base import ACCOUNT_RESOURCE
-from kompass.rules.registry import RULES
+from kompass.core.rules.base import ACCOUNT_RESOURCE
+from kompass.interpreter.llm import LLMProvider, Usage
+from kompass.providers.aws.rules.registry import RULES
 
 SYSTEM_PROMPT = (
     files("kompass.interpreter").joinpath("assess_system.txt").read_text(encoding="utf-8").strip()

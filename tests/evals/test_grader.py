@@ -4,6 +4,7 @@ from pathlib import Path
 
 import pytest
 
+from kompass.core.models import EvalCase, Remediation, RuleExplanationDraft
 from kompass.evals.cases import EVAL_TIME, case_report, load_cases
 from kompass.evals.grader import (
     METRICS,
@@ -21,8 +22,7 @@ from kompass.evals.providers import NullProvider, OracleProvider, RecordingProvi
 from kompass.interpreter.explainer import explain_report
 from kompass.interpreter.llm import LLMProvider
 from kompass.interpreter.sources import SourceIndexError, SourceLookup, load_index
-from kompass.models import EvalCase, Remediation, RuleExplanationDraft
-from kompass.rules.registry import RULES
+from kompass.providers.aws.rules.registry import RULES
 
 EVAL_DIR = Path(__file__).parents[2] / "evals" / "explain"
 GOLDEN = load_golden(EVAL_DIR / "golden.yaml")
@@ -208,8 +208,8 @@ def test_boolean_value_structures_are_flags() -> None:
 
 def test_core_quote_may_include_section_label() -> None:
     # 기준선에서 발견: 모델이 "조치 방법 …"처럼 구간 이름까지 인용한다
+    from kompass.core.models import SourceEntry, SourceIndex
     from kompass.evals.grader import is_core_quote
-    from kompass.models import SourceEntry, SourceIndex
 
     index = SourceIndex(
         built_at=EVAL_TIME,

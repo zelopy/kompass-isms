@@ -17,8 +17,8 @@ from typing import Literal
 
 from pydantic import ValidationError
 
-from kompass.models import SourceEntry, SourceIndex
-from kompass.snapshots import project_root
+from kompass.core.models import SourceEntry, SourceIndex
+from kompass.core.snapshots import project_root
 
 SourceScheme = Literal["kisa", "isms_p"]
 Page = tuple[int, str]  # (PDF 쪽 번호, 그 쪽의 텍스트)

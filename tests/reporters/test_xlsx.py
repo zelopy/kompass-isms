@@ -5,7 +5,7 @@ from typing import Any
 
 from openpyxl import load_workbook
 
-from kompass.models import AuditReport, Status
+from kompass.core.models import AuditReport, Status
 from kompass.reporters.xlsx_reporter import render_evidence_xlsx, render_xlsx
 from tests.reporters.sample import DEFAULT, EXPLAINED, finding, sample_report
 

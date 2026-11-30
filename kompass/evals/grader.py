@@ -27,6 +27,15 @@ import botocore.session
 import yaml
 from botocore import xform_name
 
+from kompass.core.models import (
+    NEEDS_ACTION,
+    EvalCase,
+    Golden,
+    RuleExplanation,
+    RuleExplanationDraft,
+    Status,
+)
+from kompass.core.rules.base import ACCOUNT_RESOURCE
 from kompass.evals.cases import case_report
 from kompass.interpreter.explainer import (
     RuleGroup,
@@ -36,15 +45,6 @@ from kompass.interpreter.explainer import (
     select_groups,
 )
 from kompass.interpreter.sources import SourceLookup, normalize_for_match
-from kompass.models import (
-    NEEDS_ACTION,
-    EvalCase,
-    Golden,
-    RuleExplanation,
-    RuleExplanationDraft,
-    Status,
-)
-from kompass.rules.base import ACCOUNT_RESOURCE
 
 METRICS = (
     "verified",

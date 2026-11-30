@@ -5,7 +5,7 @@ from collections import Counter
 
 import yaml
 
-from kompass.models import (
+from kompass.core.models import (
     AuditReport,
     EvidenceRequestGroup,
     EvidenceReview,

@@ -15,11 +15,11 @@ from typing import Any
 import pytest
 import yaml
 
-from kompass.aws.session import open_scan
+from kompass.providers.aws.session import open_scan
 from kompass.config import Settings
-from kompass.models import Finding, Snapshot
+from kompass.core.models import Finding, Snapshot
 from kompass.pipeline import collect, evaluate_scan
-from kompass.snapshots import SnapshotStore, load_scan
+from kompass.core.snapshots import SnapshotStore, load_scan
 
 LAB = Path(__file__).parents[2] / "lab"
 EXPECTED = LAB / "expected.yaml"

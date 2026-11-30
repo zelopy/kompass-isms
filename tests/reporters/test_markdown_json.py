@@ -2,7 +2,7 @@
 
 import pytest
 
-from kompass.models import AuditReport
+from kompass.core.models import AuditReport
 from kompass.reporters.json_reporter import render_json
 from kompass.reporters.markdown_reporter import render_markdown
 from tests.reporters.sample import DEFAULT, EXPLAINED, sample_report
@@ -98,7 +98,7 @@ def test_empty_report_renders() -> None:
 
 
 def test_excluded_regions_are_shown_as_out_of_scope() -> None:
-    from kompass.models import AuditReport
+    from kompass.core.models import AuditReport
 
     scan = DEFAULT.scan.model_validate(
         {**DEFAULT.scan.model_dump(), "excluded_regions": {"eu-west-1": "AccessDenied: scp|deny"}}
@@ -298,7 +298,7 @@ def test_evidence_review_section_lists_facts_gaps_and_unreadable_files() -> None
 
 
 def test_list_items_drop_bullets_written_by_the_model() -> None:
-    from kompass.models import EvidenceReviewDraft
+    from kompass.core.models import EvidenceReviewDraft
     from tests.reporters.sample import REVIEWED
 
     assert REVIEWED.evidence_reviews is not None

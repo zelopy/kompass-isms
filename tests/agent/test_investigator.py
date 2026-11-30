@@ -6,13 +6,9 @@ from typing import Any
 import pytest
 from pydantic import ValidationError
 
-from kompass.agent import tools as agent_tools
 from kompass.agent.investigator import investigate_report, investigation_groups
 from kompass.agent.llm import AgentTool
-from kompass.agent.tools import Tool, ToolContext, ToolResult
-from kompass.aws.guard import ReadOnlyViolation
-from kompass.interpreter.llm import LLMError
-from kompass.models import (
+from kompass.core.models import (
     Investigation,
     InvestigationDraft,
     InvestigationFact,
@@ -20,6 +16,10 @@ from kompass.models import (
     InvestigationReport,
     Status,
 )
+from kompass.interpreter.llm import LLMError
+from kompass.providers.aws import tools as agent_tools
+from kompass.providers.aws.guard import ReadOnlyViolation
+from kompass.providers.aws.tools import Tool, ToolContext, ToolResult
 from tests.agent.conftest import REGION, admin
 from tests.agent.fakes import ScriptedAgent
 from tests.reporters.sample import ACCOUNT, finding, sample_report

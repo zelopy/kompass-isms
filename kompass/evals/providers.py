@@ -14,15 +14,15 @@ from typing import Any
 
 from pydantic import BaseModel
 
-from kompass.evals.grader import kisa_sections
-from kompass.interpreter.llm import LLMProvider, LLMResponse, Usage
-from kompass.models import (
+from kompass.core.models import (
     Citation,
     Golden,
     Remediation,
     ResourceNote,
     RuleExplanationDraft,
 )
+from kompass.evals.grader import kisa_sections
+from kompass.interpreter.llm import LLMProvider, LLMResponse, Usage
 
 _NEEDS_ACTION = {"FAIL", "ERROR", "REVIEW"}
 

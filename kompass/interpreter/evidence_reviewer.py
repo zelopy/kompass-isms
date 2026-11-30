@@ -21,11 +21,8 @@ from datetime import UTC, datetime
 from importlib.resources import files
 from typing import Any
 
-from kompass.interpreter.explainer import report_names
-from kompass.interpreter.llm import LLMError, LLMProvider, Usage, estimate_cost
-from kompass.interpreter.masking import Masker, MaskingError
-from kompass.interpreter.sources import MIN_QUOTE_LENGTH, SourceLookup, normalize_for_match
-from kompass.models import (
+from kompass.core.masking import Masker, MaskingError
+from kompass.core.models import (
     AuditReport,
     EvidenceCatalogItem,
     EvidenceDocumentRef,
@@ -39,7 +36,10 @@ from kompass.models import (
     EvidenceUnreadable,
     TokenUsage,
 )
-from kompass.rules.base import ACCOUNT_RESOURCE
+from kompass.core.rules.base import ACCOUNT_RESOURCE
+from kompass.interpreter.explainer import report_names
+from kompass.interpreter.llm import LLMError, LLMProvider, Usage, estimate_cost
+from kompass.interpreter.sources import MIN_QUOTE_LENGTH, SourceLookup, normalize_for_match
 
 MAX_DOCUMENT_CHARS = 50_000  # 문서 하나에서 보내는 최대 글자 수 (마스킹 후)
 MAX_DOCUMENTS_PER_REQUEST = 10  # 이보다 많으면 앞의 것만 보내고 나머지는 사람이 검토

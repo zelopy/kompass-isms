@@ -2,10 +2,10 @@
 
 from typing import Any
 
+from kompass.core.models import ActionStep, RiskAssessmentDraft, RiskScenario
 from kompass.interpreter.assessor import prepare_assessment
 from kompass.interpreter.explainer import explain_report, report_names
 from kompass.interpreter.llm import LLMError
-from kompass.models import ActionStep, RiskAssessmentDraft, RiskScenario
 from tests.interpreter.fakes import FakeProvider, good_assessment
 from tests.interpreter.test_explainer import LOOKUP, REPORT, SG, USER_ARN, _good
 from tests.reporters.sample import ACCOUNT

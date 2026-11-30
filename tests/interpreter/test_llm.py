@@ -11,6 +11,7 @@ import pytest
 from pydantic import BaseModel
 
 from kompass.config import LlmSettings
+from kompass.core.models import RuleExplanationDraft
 from kompass.interpreter.llm import (
     FALLBACK_BETA,
     ClaudeProvider,
@@ -19,7 +20,6 @@ from kompass.interpreter.llm import (
     Usage,
     estimate_cost,
 )
-from kompass.models import RuleExplanationDraft
 
 
 class _Answer(BaseModel):

@@ -8,11 +8,9 @@ import boto3
 import pytest
 from moto import mock_aws
 
-from kompass.aws.guard import read_only_session
-from kompass.aws.session import ScanContext
-from kompass.collectors.iam import IamCollector
 from kompass.config import ConfigError, Settings, load_settings
-from kompass.models import EvaluationReport, Finding, Severity, Status
+from kompass.core.models import EvaluationReport, Finding, Severity, Status
+from kompass.core.snapshots import SnapshotStore
 from kompass.pipeline import (
     COLLECTORS,
     attach_explanations,
@@ -23,7 +21,9 @@ from kompass.pipeline import (
     exceeds,
     write_report,
 )
-from kompass.snapshots import SnapshotStore
+from kompass.providers.aws.collectors.iam import IamCollector
+from kompass.providers.aws.guard import read_only_session
+from kompass.providers.aws.session import ScanContext
 
 ACCOUNT = "123456789012"
 HOME = "ap-northeast-2"
@@ -198,7 +198,7 @@ def test_load_settings_missing_file(tmp_path: Path) -> None:
 
 
 def _explanation_file(store: SnapshotStore, evaluated_at: datetime) -> Path:
-    from kompass.models import ExplanationReport, TokenUsage
+    from kompass.core.models import ExplanationReport, TokenUsage
     from tests.reporters.sample import DEFAULT
 
     report = ExplanationReport(

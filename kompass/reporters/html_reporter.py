@@ -16,7 +16,7 @@ import re
 from importlib.resources import files
 from typing import Any
 
-from kompass.models import AuditReport
+from kompass.core.models import AuditReport
 from kompass.reporters._format import (
     DISCLAIMER,
     EVIDENCE_NOTICE,

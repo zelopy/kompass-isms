@@ -5,10 +5,7 @@ from typing import Any
 
 import pytest
 
-from kompass.interpreter.explainer import estimate_explanation, explain_report, select_groups
-from kompass.interpreter.llm import LLMError
-from kompass.interpreter.sources import SourceLookup
-from kompass.models import (
+from kompass.core.models import (
     Citation,
     Remediation,
     ResourceNote,
@@ -18,6 +15,9 @@ from kompass.models import (
     SourceIndex,
     Status,
 )
+from kompass.interpreter.explainer import estimate_explanation, explain_report, select_groups
+from kompass.interpreter.llm import LLMError
+from kompass.interpreter.sources import SourceLookup
 from tests.interpreter.fakes import FakeProvider, payload_of
 from tests.reporters.sample import ACCOUNT, finding, sample_report
 

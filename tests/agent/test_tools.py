@@ -7,10 +7,17 @@ from typing import Any
 import pytest
 from botocore.stub import Stubber
 
-from kompass.agent import tools
-from kompass.agent.tools import TOOLS, Tool, ToolContext, ToolInputError, ToolResult, call_tool
-from kompass.aws.guard import ReadOnlyViolation
-from kompass.aws.session import ScanContext
+from kompass.providers.aws import tools
+from kompass.providers.aws.guard import ReadOnlyViolation
+from kompass.providers.aws.session import ScanContext
+from kompass.providers.aws.tools import (
+    TOOLS,
+    Tool,
+    ToolContext,
+    ToolInputError,
+    ToolResult,
+    call_tool,
+)
 from tests.agent.conftest import ACCOUNT, REGION
 from tests.agent.conftest import admin as _admin
 

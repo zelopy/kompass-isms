@@ -8,8 +8,8 @@ import os
 import pytest
 
 from kompass.config import LlmSettings
+from kompass.core.models import RuleExplanationDraft
 from kompass.interpreter.llm import ClaudeProvider, estimate_cost
-from kompass.models import RuleExplanationDraft
 
 pytestmark = pytest.mark.llm
 

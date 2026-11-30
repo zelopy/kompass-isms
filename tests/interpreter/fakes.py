@@ -7,8 +7,7 @@ from typing import Any
 
 from pydantic import BaseModel
 
-from kompass.interpreter.llm import LLMResponse, Usage
-from kompass.models import (
+from kompass.core.models import (
     ActionStep,
     Citation,
     EvidenceFact,
@@ -19,6 +18,7 @@ from kompass.models import (
     RiskScenario,
     RuleExplanationDraft,
 )
+from kompass.interpreter.llm import LLMResponse, Usage
 
 Responder = Callable[[dict[str, Any], int], RuleExplanationDraft | Exception]
 Assessor = Callable[[dict[str, Any], int], RiskAssessmentDraft | Exception]

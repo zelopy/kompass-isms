@@ -7,9 +7,9 @@ import sys
 from pathlib import Path
 
 from kompass.agent.mcp_server import McpSession, build_server, serve_stdio
-from kompass.agent.tools import ToolContext
-from kompass.aws.guard import read_only_session
-from kompass.aws.session import ScanContext
+from kompass.providers.aws.guard import read_only_session
+from kompass.providers.aws.session import ScanContext
+from kompass.providers.aws.tools import ToolContext
 from tests.reporters.sample import ACCOUNT, DEFAULT
 
 if __name__ == "__main__":

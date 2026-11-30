@@ -1,6 +1,6 @@
 # 점검 룰 카탈로그
 
-kompass의 점검 룰 목록이다. 룰 ID·제목은 룰 레지스트리와, "KISA"·"ISMS-P(초안)" 줄은 매핑 데이터(`kompass/mappings/rules.yaml`)와 테스트로 대조한다.
+kompass의 점검 룰 목록이다. 룰 ID·제목은 룰 레지스트리와, "KISA"·"ISMS-P(초안)" 줄은 매핑 데이터(`kompass/standards/rules.yaml`)와 테스트로 대조한다.
 
 KISA 항목코드는 2026 주요정보통신기반시설 상세가이드 XII. 클라우드 원문과 대조해 채웠고, 모든 룰의 매핑을 사용자가 원문 근거로 확인했다 (`kisa_verified: true`, 쪽번호는 PDF 기준). "KISA" 줄의 근거 수준은 매핑의 확실한 정도다.
 - 직접: 원문 판단 기준이나 점검 목적이 룰의 점검 대상을 그대로 언급한다.
@@ -303,7 +303,7 @@ finding 단위: SG 룰은 보안그룹별, VPC-001은 VPC별, VPC-002는 공인 
 - 관리 이벤트 일부 제외: 기본 선택기의 `ExcludeManagementEventSources`(`kms.amazonaws.com`, `rdsdata.amazonaws.com`)나 고급 선택기의 `eventSource` `NotEquals`로 일부 관리 이벤트를 제외한 추적은 PASS로 보고, evidence의 `excluded_event_sources`에 제외 목록을 남긴다 (사용자 결정, 2026-10-13).
 - 고급 선택기 해석: `eventCategory = Management`인 선택기만 본다. 읽기·쓰기 범위는 여러 선택기의 합집합이다. `eventCategory`·`readOnly`·`eventSource NotEquals` 외의 조건(예: `eventSource Equals`)이 있는 선택기는 일부 이벤트만 기록하므로 인정하지 않는다.
 - 단일 리전 추적은 상태를 수집하지 못해도 조건을 만족할 수 없으므로 ERROR의 원인이 되지 않는다.
-- 구현: `kompass/rules/cloudtrail/ct_001_multi_region_trail.py`. 실습 계정에서 기대값(PASS) 확인 (2026-10-13).
+- 구현: `kompass/providers/aws/rules/cloudtrail/ct_001_multi_region_trail.py`. 실습 계정에서 기대값(PASS) 확인 (2026-10-13).
 - 조직 추적(Organization trail)은 멤버 계정에서 섀도 추적으로 보이며, 조건을 만족하면 인정한다. 상태 조회가 `AccessDenied`이면 그 추적은 ERROR로 기록하고, 다른 추적으로 PASS가 확정되지 않으면 결과는 ERROR다. 멤버 계정에서의 실제 동작은 단일 계정 실습으로 확인할 수 없으므로 조직 환경에서 별도로 확인한다.
 - 비고: CA-16(버킷 로깅)을 CloudTrail S3 데이터 이벤트로 대신하는 판단은 이 룰에서 하지 않는다 (ADR-015).
 - ISMS-P(초안): 2.9.4 로그 및 접속기록 관리, 2.10.2 클라우드 보안
@@ -514,8 +514,8 @@ ADR-054. 점검 리전마다 `backup:ListBackupPlans`·`backup:GetBackupPlan`(�
 ## 룰 추가 절차
 
 1. 이 문서에 룰 항목을 먼저 추가한다 (ID, 심각도, API, 판정 기준, 매핑).
-2. `tests/rules/`에 PASS/FAIL/ERROR 테스트를 작성한다.
-3. `kompass/rules/<service>/`에 룰을 구현하고 레지스트리에 등록한다.
-4. `kompass/mappings/rules.yaml`에 매핑을 추가한다.
+2. `tests/providers/aws/rules/`에 PASS/FAIL/ERROR 테스트를 작성한다.
+3. `kompass/providers/aws/rules/<service>/`에 룰을 구현하고 레지스트리에 등록한다.
+4. `kompass/standards/rules.yaml`에 매핑을 추가한다.
 5. 필요한 API가 collector에 없으면 collector를 먼저 확장한다.
 6. [COVERAGE.md](COVERAGE.md)의 해당 KISA 항목에 룰을 추가한다.

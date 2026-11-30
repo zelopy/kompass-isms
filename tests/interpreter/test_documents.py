@@ -5,8 +5,8 @@ import pytest
 from openpyxl import Workbook
 from pypdf import PdfWriter
 
+from kompass.core.models import EvidenceFileKind
 from kompass.interpreter.documents import EvidenceFolderError, load_submission
-from kompass.models import EvidenceFileKind
 
 REQUESTS = ("CA-01-1", "CA-02-1", "CA-09-2")
 

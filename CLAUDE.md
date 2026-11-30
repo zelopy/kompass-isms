@@ -15,14 +15,14 @@
 
 ## 절대 원칙 (위반 금지)
 
-1. **판정은 코드가 한다.** PASS/FAIL 판정은 `kompass/rules/`의 결정론적 로직만 내린다. LLM은 판정된 결과를 해석·우선순위화·설명·조치안 작성만 한다. LLM 출력으로 `status`를 바꾸는 코드를 만들지 않는다.
+1. **판정은 코드가 한다.** PASS/FAIL 판정은 각 공급자의 룰(`kompass/providers/<공급자>/rules/`)이 결정론적 로직으로만 내린다. LLM은 판정된 결과를 해석·우선순위화·설명·조치안 작성만 한다. LLM 출력으로 `status`를 바꾸는 코드를 만들지 않는다.
 2. **클라우드는 읽기 전용.** collector와 에이전트 도구는 공급자의 읽기 전용 허용 목록에 있는 API만 호출한다. 허용 목록 밖의 호출은 공급자의 읽기 전용 가드가 차단해야 하며, 가드를 우회하거나 끄는 코드를 만들지 않는다. 허용 목록을 늘리는 변경은 사용자 확인 후 ADR로 기록한다.
-   - AWS: `Describe*`, `Get*`, `List*`, `GenerateCredentialReport`만 허용한다. 예외는 역할 기반 점검 세션을 위한 `sts:AssumeRole`(ADR-020)과 에이전트 조사용 `cloudtrail:LookupEvents`·`iam:SimulatePrincipalPolicy`(ADR-036)뿐이다. 가드는 `kompass/aws/guard.py`.
+   - AWS: `Describe*`, `Get*`, `List*`, `GenerateCredentialReport`만 허용한다. 예외는 역할 기반 점검 세션을 위한 `sts:AssumeRole`(ADR-020)과 에이전트 조사용 `cloudtrail:LookupEvents`·`iam:SimulatePrincipalPolicy`(ADR-036)뿐이다. 가드는 `kompass/providers/aws/guard.py`.
    - 다른 공급자: 그 공급자를 추가한 ADR의 오퍼레이션 허용 목록만 허용한다. 이름 접두사나 HTTP 메서드로 판정하지 않는다 (ADR-057). 예를 들어 이름이 `list`로 시작해도 비밀값을 돌려주는 API가 있다.
    - 공급자 가드마다 쓰기 API가 막히는지 확인하는 계약 테스트를 둔다.
 3. **권한 오류는 PASS가 아니다.** 수집 실패나 AccessDenied는 `ERROR` 상태로 기록한다. 데이터가 없다고 양호로 처리하지 않는다.
 4. **실제 계정 데이터는 커밋하지 않는다.** 스냅샷, findings, 보고서 출력물(`reports/`, 이전 위치 `.kompass/`, `output/`)은 `.gitignore` 대상이다. 테스트 픽스처는 moto 또는 가공된 가짜 데이터만 쓴다.
-5. **LLM에 원본 식별정보를 보내지 않는다.** 계정·구독·테넌트·프로젝트 ID, IP, ARN·리소스 ID, 리소스명은 `interpreter/masking.py`를 거친 뒤에만 LLM으로 전달한다.
+5. **LLM에 원본 식별정보를 보내지 않는다.** 계정·구독·테넌트·프로젝트 ID, IP, ARN·리소스 ID, 리소스명은 `kompass/core/masking.py`를 거친 뒤에만 LLM으로 전달한다.
 6. **Terraform 실행 금지.** `lab/`의 Terraform은 사용자가 직접 실행한다. Claude Code는 코드 작성·수정만 하고 `terraform apply/destroy`를 실행하지 않는다.
 7. **매핑은 추측하지 않는다.** KISA 항목코드와 ISMS-P 매핑은 원문 근거가 있을 때만 확정한다. 근거가 불확실하면 `verified: false`로 두고 사용자에게 알린다.
 
@@ -40,7 +40,7 @@
 ```bash
 uv sync                          # 의존성 설치
 uv run pytest                    # 전체 테스트
-uv run pytest tests/rules -k S3  # 일부 테스트
+uv run pytest tests/providers/aws/rules -k S3  # 일부 테스트
 uv run pytest -m lab             # 실습 계정 통합 테스트 (실제 AWS, 읽기 전용, 기본 실행에서 제외)
 uv run pytest -m llm             # 실제 Claude API 확인 (비용 발생, ANTHROPIC_API_KEY 필요, 기본 실행에서 제외)
 uv run ruff check . && uv run ruff format .
@@ -59,9 +59,9 @@ uv run kompass scan --profile kompass-lab-audit --regions ap-northeast-2
   - 공용 코드는 공급자 패키지와 클라우드 SDK(`boto3`, `azure`, `google` 등)를 import하지 않는다. 공급자 패키지끼리도 서로 import하지 않는다. 둘 이상의 공급자가 쓸 코드는 클라우드와 무관한 순수 함수일 때만 공용으로 올린다.
   - 공용 코드에 공급자 분기(`if provider == ...`)를 만들지 않는다. 공급자마다 달라지는 값은 `Provider` 인터페이스로 받는다.
   - 같은 위험(예: 관리 포트 전체 개방)이라도 룰은 공급자별로 따로 둔다. Azure 룰 ID는 `AZ`, GCP는 `GC`로 시작한다 (예: `AZST-001`).
-- 룰 하나 = 파일 하나 (`kompass/rules/s3/s3_001_account_public_access_block.py`). 룰 ID는 `docs/RULES.md`와 일치해야 한다.
+- 룰 하나 = 파일 하나 (`kompass/providers/aws/rules/s3/s3_001_account_public_access_block.py`). 룰 ID는 `docs/RULES.md`와 일치해야 한다.
 - 새 룰을 추가할 때는 **테스트를 먼저** 작성한다. 최소한 PASS 케이스, FAIL 케이스, ERROR(권한 없음) 케이스 3개.
-- 모든 모델은 pydantic으로 정의하고 `kompass/models.py`에 모은다.
+- 모든 모델은 pydantic으로 정의하고 `kompass/core/models.py`에 모은다.
 - 외부 호출(클라우드, LLM)은 인터페이스 뒤에 두고, 테스트에서 교체 가능하게 만든다.
 - 커밋 메시지는 Conventional Commits (`feat(rules): add S3-001 ...`).
 

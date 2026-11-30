@@ -40,10 +40,14 @@ from kompass.agent.mcp_server import (
     serve_stdio,
 )
 from kompass.agent.toolbox import DEFAULT_MAX_CALLS
-from kompass.agent.tools import ToolContext
-from kompass.aws.guard import ReadOnlyViolation
-from kompass.aws.session import ScanContext, SessionError, open_scan
 from kompass.config import ConfigError, LlmSettings, Settings, load_settings
+from kompass.core.masking import MaskingError, load_terms
+from kompass.core.models import AuditReport, EvaluationReport, Snapshot, Status
+from kompass.core.snapshots import (
+    IncompleteScanError,
+    SnapshotIntegrityError,
+    SnapshotStore,
+)
 from kompass.interpreter.documents import EvidenceFolderError, load_submission
 from kompass.interpreter.evidence_reviewer import (
     estimate_review,
@@ -58,10 +62,7 @@ from kompass.interpreter.explainer import (
     select_groups,
 )
 from kompass.interpreter.llm import PRICES, ClaudeProvider, LLMError, LLMProvider
-from kompass.interpreter.masking import MaskingError, load_terms
 from kompass.interpreter.sources import SourceIndexError, SourceLookup, load_index
-from kompass.mappings.data import load_mappings
-from kompass.models import AuditReport, EvaluationReport, Snapshot, Status
 from kompass.pipeline import (
     COLLECTORS,
     attach_evidence_reviews,
@@ -81,12 +82,11 @@ from kompass.pipeline import (
     write_report,
     write_reports,
 )
+from kompass.providers.aws.guard import ReadOnlyViolation
+from kompass.providers.aws.session import ScanContext, SessionError, open_scan
+from kompass.providers.aws.tools import ToolContext
 from kompass.reporters._format import evidence_summary
-from kompass.snapshots import (
-    IncompleteScanError,
-    SnapshotIntegrityError,
-    SnapshotStore,
-)
+from kompass.standards.data import load_mappings
 
 EXIT_FAIL_ON = 1
 EXIT_USAGE = 2
