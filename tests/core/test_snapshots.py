@@ -13,6 +13,7 @@ from kompass.core.snapshots import (
     IncompleteScanError,
     SnapshotIntegrityError,
     SnapshotStore,
+    Target,
     default_store_root,
     load_scan,
 )
@@ -85,7 +86,7 @@ def test_round_trip(store: SnapshotStore) -> None:
 
 def test_layout_includes_account_and_scan_id(store: SnapshotStore) -> None:
     path = _write_scan(store, _snapshot())
-    assert path.parent == store.root / "snapshots" / ACCOUNT
+    assert path.parent == store.root / "snapshots" / "aws" / ACCOUNT
     assert path.name.startswith("20261013T120000Z-")
     assert sorted(p.name for p in path.iterdir()) == ["cloudtrail.json", "scan.json"]
 
@@ -203,14 +204,14 @@ def test_latest_scan_requires_account_when_ambiguous(store: SnapshotStore) -> No
     _write_scan(store, _snapshot(account_id=OTHER_ACCOUNT))
     with pytest.raises(ValueError, match="계정"):
         store.latest_scan()
-    other = store.latest_scan(OTHER_ACCOUNT)
+    other = store.latest_scan(Target("aws", OTHER_ACCOUNT))
     assert other is not None
     assert other.parent.name == OTHER_ACCOUNT
 
 
 def test_latest_scan_none_when_empty(store: SnapshotStore) -> None:
     assert store.latest_scan() is None
-    assert store.latest_scan(ACCOUNT) is None
+    assert store.latest_scan(Target("aws", ACCOUNT)) is None
 
 
 # --- 기본 저장 위치 (ADR-027) ---

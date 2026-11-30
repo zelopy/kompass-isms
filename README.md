@@ -28,7 +28,7 @@ uv sync
 uv run kompass scan --profile <점검 프로필> --account-id <대상 계정 ID> --report md --report xlsx
 ```
 
-보고서는 `reports/<계정 ID>/`에 생긴다. 설치, 자격증명, 명령별 사용법, 결과물 구조, 문제 해결은 **[사용 매뉴얼](docs/MANUAL.md)**에 있다.
+보고서는 `reports/aws-<계정 ID>/`에 생긴다. 설치, 자격증명, 명령별 사용법, 결과물 구조, 문제 해결은 **[사용 매뉴얼](docs/MANUAL.md)**에 있다.
 
 ## 출력 예시
 

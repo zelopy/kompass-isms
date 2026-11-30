@@ -1,5 +1,6 @@
 """실행 흐름(collect → evaluate → 결과 파일)과 설정 파일 로드 테스트. moto만 쓴다."""
 
+import json
 from collections.abc import Iterator
 from datetime import datetime, timedelta
 from pathlib import Path
@@ -10,7 +11,7 @@ from moto import mock_aws
 
 from kompass.config import ConfigError, Settings, load_settings
 from kompass.core.models import EvaluationReport, Finding, Severity, Status
-from kompass.core.snapshots import SnapshotStore
+from kompass.core.snapshots import SnapshotStore, Target
 from kompass.pipeline import (
     attach_explanations,
     collect,
@@ -103,7 +104,7 @@ def test_report_round_trips(aws: None, store: SnapshotStore) -> None:
     result = collect(AWS, _scan(), store, ["ec2"])
     _, report = evaluate_scan(AWS, result.scan_path, Settings())
     path = write_report(report, default_findings_path(store, report))
-    assert path == store.root / "findings" / ACCOUNT / f"{report.scan_id}.findings.json"
+    assert path == store.root / "findings" / "aws" / ACCOUNT / f"{report.scan_id}.findings.json"
     assert EvaluationReport.model_validate_json(path.read_text(encoding="utf-8")) == report
     assert not list(path.parent.glob("*.tmp"))
 
@@ -270,8 +271,82 @@ def _explanation_file(store: SnapshotStore, evaluated_at: datetime) -> Path:
         usage=TokenUsage(),
         estimated_cost_usd=None,
     )
-    path = default_explanations_path(store, DEFAULT.scan.scope_id, DEFAULT.scan.scan_id)
+    path = default_explanations_path(store, Target.of(DEFAULT.scan), DEFAULT.scan.scan_id)
     return write_report(report, path)
+
+
+def test_explanations_in_v1_location_are_still_attached(tmp_path: Path) -> None:
+    # 버전 1 시절(`explanations/<계정 ID>/`)에 저장한 해설도 보고서에 붙어야 한다.
+    # 파일이 없으면 경고 없이 넘어가므로, 읽는 위치가 어긋나면 해설이 조용히 빠진다
+    from tests.reporters.sample import DEFAULT
+
+    store = SnapshotStore(tmp_path)
+    new_path = _explanation_file(store, DEFAULT.evaluation.evaluated_at)
+    legacy = tmp_path / "explanations" / DEFAULT.scan.scope_id / new_path.name
+    legacy.parent.mkdir(parents=True)
+    data = json.loads(new_path.read_text(encoding="utf-8"))
+    data["account_id"] = data.pop("scope_id")
+    del data["provider"]
+    data["format_version"] = 1
+    legacy.write_text(json.dumps(data), encoding="utf-8")
+    new_path.unlink()
+    attached, warning = attach_explanations(store, DEFAULT)
+    assert attached.explanations is not None and warning is None
+
+    # 새 위치에 다시 만든 해설이 있으면 그것을 쓴다
+    _explanation_file(store, DEFAULT.evaluation.evaluated_at)
+    assert attach_explanations(store, DEFAULT)[0].explanations is not None
+
+
+def test_lookups_span_both_layouts(store: SnapshotStore) -> None:
+    # 버전 1 위치와 새 위치에 같은 대상의 점검·판정 결과가 섞여 있어도 한 대상으로 본다
+    legacy_scan = store.root / "snapshots" / ACCOUNT / "20261001T000000Z-aaaa"
+    new_scan = store.root / "snapshots" / "aws" / ACCOUNT / "20261002T000000Z-bbbb"
+    for folder, day in ((legacy_scan, "01"), (new_scan, "02")):
+        folder.mkdir(parents=True)
+        (folder / "scan.json").write_text(
+            json.dumps(
+                {
+                    "format_version": 2,
+                    "scan_id": folder.name,
+                    "provider": "aws",
+                    "scope_id": ACCOUNT,
+                    "principal": "p",
+                    "home_location": HOME,
+                    "locations": [HOME],
+                    "kompass_version": "0.1.0",
+                    "started_at": f"2026-10-{day}T00:00:00Z",
+                    "finished_at": f"2026-10-{day}T00:00:00Z",
+                    "snapshots": {},
+                }
+            ),
+            encoding="utf-8",
+        )
+    assert store.targets("snapshots") == [Target("aws", ACCOUNT)]
+    assert store.latest_scan() == new_scan
+    assert store.latest_scan(Target("aws", ACCOUNT)) == new_scan
+
+    other = store.root / "snapshots" / "aws" / "210987654321" / "x"
+    other.mkdir(parents=True)
+    with pytest.raises(ValueError, match="aws-123456789012, aws-210987654321"):
+        store.latest_scan()
+
+
+@pytest.mark.parametrize(
+    ("text", "expected"),
+    [
+        ("aws-123456789012", Target("aws", "123456789012")),
+        ("azure-a1b2-c3", Target("azure", "a1b2-c3")),
+    ],
+)
+def test_target_names_round_trip(text: str, expected: Target) -> None:
+    assert Target.parse(text) == expected and expected.name == text
+
+
+@pytest.mark.parametrize("text", ["123456789012", "aws-", "AWS-1", "aws-../x"])
+def test_bad_target_names_are_rejected(text: str) -> None:
+    with pytest.raises(ValueError, match="<공급자>-<대상 ID>"):
+        Target.parse(text)
 
 
 def test_attach_matching_explanations(tmp_path: Path) -> None:
@@ -279,7 +354,7 @@ def test_attach_matching_explanations(tmp_path: Path) -> None:
 
     store = SnapshotStore(tmp_path)
     path = _explanation_file(store, DEFAULT.evaluation.evaluated_at)
-    assert path.parent == tmp_path / "explanations" / DEFAULT.scan.scope_id
+    assert path.parent == tmp_path / "explanations" / "aws" / DEFAULT.scan.scope_id
     attached, warning = attach_explanations(store, DEFAULT)
     assert attached.explanations is not None and warning is None
 
@@ -304,7 +379,7 @@ def test_corrupt_explanations_are_skipped_with_warning(tmp_path: Path) -> None:
     from tests.reporters.sample import DEFAULT
 
     store = SnapshotStore(tmp_path)
-    path = default_explanations_path(store, DEFAULT.scan.scope_id, DEFAULT.scan.scan_id)
+    path = default_explanations_path(store, Target.of(DEFAULT.scan), DEFAULT.scan.scan_id)
     path.parent.mkdir(parents=True)
     path.write_text("{broken", encoding="utf-8")
     attached, warning = attach_explanations(store, DEFAULT)
@@ -318,9 +393,9 @@ def test_attach_matching_investigations(tmp_path: Path) -> None:
 
     store = SnapshotStore(tmp_path)
     assert INVESTIGATED.investigations is not None
-    path = default_investigations_path(store, DEFAULT.scan.scope_id, DEFAULT.scan.scan_id)
+    path = default_investigations_path(store, Target.of(DEFAULT.scan), DEFAULT.scan.scan_id)
     write_report(INVESTIGATED.investigations, path)
-    assert path.parent == tmp_path / "investigations" / DEFAULT.scan.scope_id
+    assert path.parent == tmp_path / "investigations" / "aws" / DEFAULT.scan.scope_id
     attached, warning = attach_investigations(store, DEFAULT)
     assert attached.investigations is not None and warning is None
 
@@ -331,8 +406,8 @@ def test_attach_matching_evidence_reviews(tmp_path: Path) -> None:
 
     store = SnapshotStore(tmp_path)
     assert REVIEWED.evidence_reviews is not None
-    path = default_evidence_review_path(store, DEFAULT.scan.scope_id, DEFAULT.scan.scan_id)
+    path = default_evidence_review_path(store, Target.of(DEFAULT.scan), DEFAULT.scan.scan_id)
     write_report(REVIEWED.evidence_reviews, path)
-    assert path.parent == tmp_path / "evidence-reviews" / DEFAULT.scan.scope_id
+    assert path.parent == tmp_path / "evidence-reviews" / "aws" / DEFAULT.scan.scope_id
     attached, warning = attach_evidence_reviews(store, DEFAULT)
     assert attached.evidence_reviews == REVIEWED.evidence_reviews and warning is None

@@ -326,7 +326,7 @@ uv run kompass scan --profile <점검 프로필> --account-id <대상 계정 ID>
 1. 계정·호출자·리전을 확인해 출력한다.
 2. 서비스별로 수집하고 스냅샷을 저장한다.
 3. 판정하고 룰별 상태 개수를 출력한다.
-4. 보고서 경로를 출력한다: `reports/<계정 ID>/<점검 ID>.md`, `.xlsx`
+4. 보고서 경로를 출력한다: `reports/aws-<계정 ID>/<점검 ID>.md`, `.xlsx`
 
 Excel 점검표의 "KISA 항목" 시트부터 본다. 결과 읽는 법은 [6.2](#62-보고서-읽는-법).
 
@@ -373,7 +373,7 @@ uv run kompass collect --profile <점검 프로필> --account-id <대상 계정 
 
 **수집 결과**
 
-- 서비스별 스냅샷(원본 설정 JSON)과 점검 정보(`scan.json`: 계정, 호출자, 리전, 버전, 시각, 파일별 SHA-256)를 `reports/snapshots/<계정 ID>/<점검 ID>/`에 저장한다.
+- 서비스별 스냅샷(원본 설정 JSON)과 점검 정보(`scan.json`: 계정, 호출자, 리전, 버전, 시각, 파일별 SHA-256)를 `reports/snapshots/aws/<계정 ID>/<점검 ID>/`에 저장한다.
 - 개별 API의 권한 오류·호출 실패는 스냅샷에 기록되고 판정에서 "확인 불가"가 된다. 수집은 계속한다.
 - 자격증명 만료처럼 점검 전체가 불가능한 오류는 즉시 멈춘다 (종료 코드 3).
 - kompass의 AWS 호출에는 요청 식별자 `kompass/<버전>`이 붙는다. 대상 계정의 CloudTrail에서 kompass의 호출을 구분할 수 있다.
@@ -386,7 +386,7 @@ uv run kompass evaluate [--scan <점검 폴더>] [--config kompass.yaml] [--fail
 
 - 저장된 스냅샷을 다시 판정한다. AWS를 호출하지 않는다. `--scan`을 생략하면 가장 최근에 완료된 점검을 쓴다.
 - 판정 전에 스냅샷 파일의 SHA-256을 `scan.json`과 대조한다. 다르면 판정하지 않는다 (종료 코드 4).
-- 판정 결과는 `reports/findings/<계정 ID>/<점검 ID>.findings.json`에 쓴다 (`--output`으로 바꿀 수 있음).
+- 판정 결과는 `reports/findings/aws/<계정 ID>/<점검 ID>.findings.json`에 쓴다 (`--output`으로 바꿀 수 있음).
 - 기준값만 바꿔 다시 판정할 때 쓴다. 같은 스냅샷과 같은 기준값이면 결과도 같다.
 
 **`--fail-on` (CI 연동)**: 아래 상태의 결과가 하나라도 있으면 종료 코드 1로 끝난다. 지정하지 않으면 취약 결과가 있어도 0이다.
@@ -431,7 +431,7 @@ uv run kompass report [--findings <판정 결과 파일>] [--format md --format 
 | `evidence` | `<점검 ID>.evidence.xlsx` | 담당자 증적 요청서 ([7.1](#71-증적-요청서-evidence)) |
 | `html` | `<점검 ID>.html` | 브라우저로 여는 결과 뷰어. 탭·필터·검색, finding 상세 |
 
-- `--format`을 생략하면 `md`와 `xlsx`를 만든다. 파일은 `reports/<계정 ID>/`에 생긴다.
+- `--format`을 생략하면 `md`와 `xlsx`를 만든다. 파일은 `reports/aws-<계정 ID>/`에 생긴다.
 - 매핑(KISA·ISMS-P)은 판정 때가 아니라 보고서를 만들 때 붙인다. 매핑 데이터가 바뀌어도 다시 판정할 필요 없이 `report`만 다시 실행하면 된다. 보고서에는 매핑 데이터 해시가 남는다.
 - 보고서를 만들 때도 스냅샷 해시를 다시 대조한다. 판정 뒤 증적이 바뀌었으면 보고서를 만들지 않는다.
 - 같은 판정 결과에 대한 해설·추가 조사·증적 검토 결과가 있으면 "참고" 절로 함께 붙는다. 그 뒤에 다시 판정했으면 붙이지 않고 경고한다.
@@ -489,7 +489,7 @@ uv run kompass evidence [--findings <판정 결과 파일>]
 
 - 대상: `partial` 항목은 항상, `full` 항목은 결과가 확정되지 않았거나 검토 필요·확인 불가 finding이 있을 때.
 - 요청 문구는 KISA 원문 구절을 근거로 한 고정 목록이다. 매번 같은 요청이 나온다.
-- 파일: `reports/<계정 ID>/<점검 ID>.evidence.xlsx`
+- 파일: `reports/aws-<계정 ID>/<점검 ID>.evidence.xlsx`
 
 | 시트 | 내용 |
 |---|---|
@@ -528,11 +528,11 @@ uv run kompass review-evidence --dir <증적 폴더> --terms <마스킹 사전> 
 
 **마스킹 사전 (`--terms`)**: 직원 이름, 부서명 등 LLM에 보내지 않을 용어를 UTF-8 텍스트 파일에 한 줄에 하나씩 적는다. 빈 줄과 `#`으로 시작하는 줄은 건너뛴다. 사전이 없으면 경고한다. 이메일, 전화번호, 주민등록번호는 패턴으로 자동으로 가린다.
 
-**전송 전 확인**: 보내기 전에 마스킹한 프롬프트 전체를 미리보기 파일(`reports/evidence-reviews/<계정 ID>/<점검 ID>.evidence-preview.md`)로 쓰고, 종류별로 가린 값의 수와 예상 비용을 보여 준다. 미리보기에서 가려지지 않은 이름·연락처가 없는지 확인한 뒤 진행한다. 한글 이름은 패턴으로 모두 잡을 수 없으므로 이 확인이 마지막 안전장치다.
+**전송 전 확인**: 보내기 전에 마스킹한 프롬프트 전체를 미리보기 파일(`reports/evidence-reviews/aws/<계정 ID>/<점검 ID>.evidence-preview.md`)로 쓰고, 종류별로 가린 값의 수와 예상 비용을 보여 준다. 미리보기에서 가려지지 않은 이름·연락처가 없는지 확인한 뒤 진행한다. 한글 이름은 패턴으로 모두 잡을 수 없으므로 이 확인이 마지막 안전장치다.
 
 **제한**: 문서 하나에서 50,000자까지, 요청 하나에 문서 10개까지 보낸다. 넘는 부분은 사람이 검토한다.
 
-**검토 결과**: 요청마다 문서에서 확인된 사실(문서 발췌와 함께), 확인 목적 대비 부족한 점, 추가 요청을 낸다. 발췌가 실제 문서에 있는지 코드로 대조해 "발췌 검증됨"/"검증되지 않음"을 표시한다. 결과 파일은 `reports/evidence-reviews/<계정 ID>/<점검 ID>.evidence-review.json`이며 복원된 원문 구절(개인정보 포함)이 들어 있다.
+**검토 결과**: 요청마다 문서에서 확인된 사실(문서 발췌와 함께), 확인 목적 대비 부족한 점, 추가 요청을 낸다. 발췌가 실제 문서에 있는지 코드로 대조해 "발췌 검증됨"/"검증되지 않음"을 표시한다. 결과 파일은 `reports/evidence-reviews/aws/<계정 ID>/<점검 ID>.evidence-review.json`이며 복원된 원문 구절(개인정보 포함)이 들어 있다.
 
 ## 8. LLM 해설 (`explain`) 💲
 
@@ -556,7 +556,7 @@ uv run kompass explain --assessment-only --report md   # 종합 위험 평가만
 
 **전송 직전 검사**: 마스킹한 뒤에도 원본 리소스 값이나 일부만 가려진 값이 남으면 그 룰은 보내지 않고 경고한다. 짧고 흔한 리소스 이름(예: `logs`)은 다른 단어 속에서도 걸려 정상 요청이 막힐 수 있다. 안전한 쪽(보내지 않음)으로 틀리는 것이다.
 
-- 결과 파일: `reports/explanations/<계정 ID>/<점검 ID>.explanations.json` (마스킹이 복원된 상태)
+- 결과 파일: `reports/explanations/aws/<계정 ID>/<점검 ID>.explanations.json` (마스킹이 복원된 상태)
 - 보고서: Markdown "AI 해설 (참고)" 절, Excel "AI 해설 (참고)"·"AI 종합 평가 (참고)" 시트
 - 해설 뒤 다시 판정하면 해설이 보고서에 붙지 않는다. 다시 해설해야 한다.
 - 모델·effort·최대 출력 토큰·시간 제한은 `kompass.yaml`의 `llm:` ([부록 B](#b-kompassyaml-전체-키)).
@@ -576,7 +576,7 @@ uv run kompass investigate --profile <점검 프로필> --report md --report xls
 - **비용**: 미리 셀 수 없으므로 "룰 수 × 토큰 상한 × 입력 단가"로 계산한 최대 비용을 보여 준다. 실제 비용은 보통 이보다 적다.
 - **근거 검증**: 조사 결과의 사실마다 근거가 된 도구 호출 ID를 달고, 실제 호출과 대조해 "근거 검증됨"을 표시한다.
 - **마스킹**: 도구 결과도 가린 뒤 LLM에 보낸다. LLM이 자리표시자로 도구를 호출하면 kompass가 로컬에서 원래 값으로 바꿔 조회한다.
-- 결과 파일: `reports/investigations/<계정 ID>/<점검 ID>.investigation.json` (도구 호출 기록 포함). 보고서 "추가 조사 (참고)" 절·시트.
+- 결과 파일: `reports/investigations/aws/<계정 ID>/<점검 ID>.investigation.json` (도구 호출 기록 포함). 보고서 "추가 조사 (참고)" 절·시트.
 
 ## 10. MCP 서버 연동 (`mcp`)
 
@@ -592,7 +592,7 @@ claude mcp add kompass -- uv --directory <저장소 경로> run kompass mcp --pr
 - 클라이언트 뒤의 LLM에도 가린 값만 보낸다. 세션 동안 같은 리소스는 같은 자리표시자로 보이며, 도구 입력에 자리표시자를 쓰면 서버가 원래 값으로 바꿔 조회한다.
 - 세션당 AWS 조회 상한 `--max-calls` (기본 50회).
 - 표준 입력을 MCP 통신에 쓰므로 MFA 코드를 묻는 프로필(`mfa_serial`)은 쓸 수 없다. 액세스 키 프로필이나 MFA가 없는 역할 프로필을 쓴다.
-- 호출 로그: `reports/mcp/<계정 ID>/<점검 ID>.<시작 시각>.mcp.jsonl` (원래 입력값과 마스킹한 결과)
+- 호출 로그: `reports/mcp/aws/<계정 ID>/<점검 ID>.<시작 시각>.mcp.jsonl` (원래 입력값과 마스킹한 결과)
 
 ## 11. 보안과 데이터 취급
 
@@ -626,20 +626,20 @@ claude mcp add kompass -- uv --directory <저장소 경로> run kompass mcp --pr
 ```
 reports/
 ├── .gitignore                                       # 자동 생성 ("*")
-├── <계정 ID>/
+├── aws-<계정 ID>/                                  # 사람이 보는 결과 (<공급자>-<대상 ID>)
 │   ├── <점검 ID>.md                                  # 보고서
 │   ├── <점검 ID>.xlsx                                # 점검표
 │   ├── <점검 ID>.report.json                         # JSON 보고서
 │   ├── <점검 ID>.html                                # HTML 결과 뷰어
 │   └── <점검 ID>.evidence.xlsx                       # 증적 요청서
-├── findings/<계정 ID>/<점검 ID>.findings.json         # 판정 결과
-├── explanations/<계정 ID>/<점검 ID>.explanations.json # LLM 해설
-├── investigations/<계정 ID>/<점검 ID>.investigation.json  # 추가 조사
-├── evidence-reviews/<계정 ID>/
+├── findings/aws/<계정 ID>/<점검 ID>.findings.json         # 판정 결과
+├── explanations/aws/<계정 ID>/<점검 ID>.explanations.json # LLM 해설
+├── investigations/aws/<계정 ID>/<점검 ID>.investigation.json  # 추가 조사
+├── evidence-reviews/aws/<계정 ID>/
 │   ├── <점검 ID>.evidence-review.json                # 증적 검토
 │   └── <점검 ID>.evidence-preview.md                 # 전송 전 미리보기
-├── mcp/<계정 ID>/<점검 ID>.<시작 시각>.mcp.jsonl       # MCP 호출 로그
-└── snapshots/<계정 ID>/<점검 ID>/
+├── mcp/aws/<계정 ID>/<점검 ID>.<시작 시각>.mcp.jsonl       # MCP 호출 로그
+└── snapshots/aws/<계정 ID>/<점검 ID>/
     ├── iam.json, s3.json, …                         # 서비스별 스냅샷
     └── scan.json                                     # 점검 정보, 파일별 SHA-256
 ```
@@ -647,6 +647,7 @@ reports/
 - 점검 ID는 UTC 시작 시각과 무작위 접미사다 (예: `20261013T120000Z-a1b2`).
 - `scan.json`이 없는 점검 폴더는 중단된 점검이므로 쓰지 않는다.
 - 명령에서 판정 결과나 점검을 지정하지 않으면 가장 최근 것을 쓴다. 저장 위치에 여러 계정의 결과가 있으면 `--account-id`로 계정을 지정해야 한다.
+- 기계가 읽는 결과는 `<종류>/<공급자>/<대상 ID>/`에, 사람이 보는 보고서는 `<공급자>-<대상 ID>/`에 둔다 (AWS는 공급자 `aws`, 대상 ID는 계정 ID). 이전 버전이 만든 `findings/<계정 ID>/`, `snapshots/<계정 ID>/` 등의 결과도 그대로 읽으며, 그 점검으로 새로 만드는 해설·조사·보고서는 새 위치에 쓴다. 이전 버전의 보고서 폴더(`reports/<계정 ID>/`)는 옮기지 않는다.
 
 ## 13. 문제 해결
 

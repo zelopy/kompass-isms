@@ -59,11 +59,13 @@ def _to_json_compatible(value: dict[str, Any]) -> dict[str, Any]:
     return normalized
 
 
-# 클라우드 공급자 이름 ("aws", "azure", "gcp")
-ProviderName = Annotated[str, Field(pattern=r"^[a-z][a-z0-9]*$")]
+# 클라우드 공급자 이름 ("aws", "azure", "gcp"). 하이픈이 없어 `<공급자>-<대상 ID>`로 이어 쓸 수 있다
+PROVIDER_PATTERN = r"^[a-z][a-z0-9]*$"
+SCOPE_ID_PATTERN = r"^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$"
+ProviderName = Annotated[str, Field(pattern=PROVIDER_PATTERN)]
 # 공급자의 점검 대상 ID (AWS 계정 ID, Azure 구독 ID, GCP 프로젝트 ID). 형식은 공급자가 검증한다.
 # 저장 경로에 쓰므로 여기서는 경로에 안전한 문자만 받는다
-ScopeId = Annotated[str, Field(pattern=r"^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$")]
+ScopeId = Annotated[str, Field(pattern=SCOPE_ID_PATTERN)]
 RuleId = Annotated[str, Field(pattern=r"^[A-Z][A-Z0-9]*-\d{3}$")]  # "IAM-001", "S3-006"
 UtcDatetime = Annotated[AwareDatetime, AfterValidator(_to_utc)]
 JsonObject = Annotated[dict[str, Any], AfterValidator(_to_json_compatible)]
