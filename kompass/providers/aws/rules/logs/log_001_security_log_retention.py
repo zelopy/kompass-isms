@@ -50,7 +50,7 @@ class Log001SecurityLogRetention(BaseRule):
         sources: dict[str, list[dict[str, Any]]] = {}
         for trail in trails:
             parsed = _parse_group_arn(trail.get("log_group_arn", ""))
-            if parsed and parsed[0] == region and parsed[1] == snapshot.account_id:
+            if parsed and parsed[0] == region and parsed[1] == snapshot.scope_id:
                 sources.setdefault(parsed[2], []).append(
                     {"type": "cloudtrail", "trail": trail.get("trail")}
                 )

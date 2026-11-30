@@ -16,13 +16,8 @@ from kompass.providers.registry import PROVIDERS, RESERVED_RULE_PREFIXES, rule_t
 ROOT = Path(__file__).parents[1]
 SDKS = frozenset({"boto3", "botocore", "moto", "azure", "msgraph", "google"})
 SELECTORS = frozenset({"kompass/cli.py", "kompass/pipeline.py", "kompass/providers/registry.py"})
-# (파일, import한 모듈) — 고친 단계에서 지운다
-KNOWN_VIOLATIONS = frozenset(
-    {
-        # AWS ScanContext로 점검 정보를 쓴다. 스키마 v2의 공용 점검 대상 모델에서 해소 (4단계)
-        ("kompass/core/snapshots.py", "kompass.providers.aws.session"),
-    }
-)
+# (파일, import한 모듈) — 고친 단계에서 지운다. 4단계(스키마 v2)에서 모두 해소했다
+KNOWN_VIOLATIONS: frozenset[tuple[str, str]] = frozenset()
 
 
 def imported_modules(source: str, package: str) -> set[str]:

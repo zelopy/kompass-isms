@@ -14,7 +14,7 @@ from datetime import UTC, datetime
 from enum import StrEnum
 from typing import Annotated, Any, Literal, Self
 
-from pydantic import AfterValidator, AwareDatetime, BaseModel, ConfigDict, Field
+from pydantic import AfterValidator, AwareDatetime, BaseModel, ConfigDict, Field, model_validator
 from pydantic_core import PydanticSerializationError, to_json
 
 
@@ -59,7 +59,11 @@ def _to_json_compatible(value: dict[str, Any]) -> dict[str, Any]:
     return normalized
 
 
-AccountId = Annotated[str, Field(pattern=r"^\d{12}$")]
+# 클라우드 공급자 이름 ("aws", "azure", "gcp")
+ProviderName = Annotated[str, Field(pattern=r"^[a-z][a-z0-9]*$")]
+# 공급자의 점검 대상 ID (AWS 계정 ID, Azure 구독 ID, GCP 프로젝트 ID). 형식은 공급자가 검증한다.
+# 저장 경로에 쓰므로 여기서는 경로에 안전한 문자만 받는다
+ScopeId = Annotated[str, Field(pattern=r"^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$")]
 RuleId = Annotated[str, Field(pattern=r"^[A-Z][A-Z0-9]*-\d{3}$")]  # "IAM-001", "S3-006"
 UtcDatetime = Annotated[AwareDatetime, AfterValidator(_to_utc)]
 JsonObject = Annotated[dict[str, Any], AfterValidator(_to_json_compatible)]
@@ -78,6 +82,44 @@ class _Frozen(BaseModel):
         return super().model_copy(deep=deep)
 
 
+# --- 형식 버전 1 읽기 호환 (ADR-057) ---
+# 형식 버전 1은 AWS 전용이었다. 불러올 때 버전 2 모양으로 바꾼다. 새로 쓰는 파일은 버전 2다.
+_V1_RENAMES = {
+    "account_id": "scope_id",
+    "caller_arn": "principal",
+    "home_region": "home_location",
+    "regions": "locations",
+    "excluded_regions": "excluded_locations",
+}
+
+
+def _upgrade_v1(data: Any, *, versioned: bool = True) -> Any:
+    """버전 1 모양(`account_id`가 있음)이면 버전 2 모양으로 바꾼다. 아니면 그대로 둔다.
+
+    `versioned`가 아닌 모델(`Snapshot`)은 `format_version` 없이 `account_id`만 본다.
+    """
+    if not isinstance(data, dict) or "account_id" not in data:
+        return data
+    if versioned and data.get("format_version", 1) != 1:
+        return data  # 버전 2에 예전 필드가 섞였으면 그대로 두어 검증 오류로 드러낸다
+    upgraded = {_V1_RENAMES.get(key, key): value for key, value in data.items()}
+    if versioned:
+        upgraded["format_version"] = 2
+        upgraded.setdefault("provider", "aws")
+    if "partition" in upgraded:
+        upgraded["provider_details"] = {"partition": upgraded.pop("partition")}
+    return upgraded
+
+
+class _TargetV1(BaseModel):
+    """점검 대상(`provider`·`scope_id`)을 가진 저장 파일 모델의 버전 1 읽기 호환."""
+
+    @model_validator(mode="before")
+    @classmethod
+    def _from_v1(cls, data: Any) -> Any:
+        return _upgrade_v1(data)
+
+
 class CollectError(_Frozen):
     """API 호출 하나의 수집 실패 기록."""
 
@@ -89,14 +131,22 @@ class CollectError(_Frozen):
 
 
 class Snapshot(_Frozen):
-    """서비스 하나의 수집 결과. 룰은 스냅샷 하나만 입력으로 받는다 (ADR-015)."""
+    """서비스 하나의 수집 결과. 룰은 스냅샷 하나만 입력으로 받는다 (ADR-015).
+
+    공급자는 점검 정보(`scan.json`)에 있다. 스냅샷은 점검 대상 ID만 가진다.
+    """
 
     service: str  # "iam" | "s3" | "ec2" | "cloudtrail"
-    account_id: AccountId
-    regions: tuple[str, ...]
+    scope_id: ScopeId  # 점검 대상 (AWS 계정 ID 등)
+    locations: tuple[str, ...]  # 수집한 위치 (AWS 리전 등)
     collected_at: UtcDatetime
     data: JsonObject  # API 응답 원본(필요한 부분)
     errors: tuple[CollectError, ...] = ()
+
+    @model_validator(mode="before")
+    @classmethod
+    def _from_v1(cls, data: Any) -> Any:
+        return _upgrade_v1(data, versioned=False)
 
 
 class Mappings(_Frozen):
@@ -174,37 +224,53 @@ class Finding(_Frozen):
         return self.model_validate({**self.model_dump(), "mappings": mappings})
 
 
-class ScanManifest(_Frozen):
+class ScanTarget(_Frozen):
+    """점검 한 번의 대상과 범위. 공급자가 점검 세션에서 만든다 (ADR-057)."""
+
+    provider: ProviderName
+    scope_id: ScopeId  # AWS 계정 ID, Azure 구독 ID, GCP 프로젝트 ID
+    principal: str  # 점검 수행 주체 (AWS 호출자 ARN 등)
+    home_location: str  # 기본 호출 위치 (AWS 기본 리전 등)
+    locations: tuple[str, ...]  # 위치 단위 리소스를 점검할 위치 (AWS 리전 등)
+    # 위치 전체 접근 거부로 점검 범위에서 뺀 위치 → 거부 메시지 (ADR-028)
+    excluded_locations: tuple[tuple[str, str], ...] = ()
+    provider_details: JsonObject = {}  # 공급자 전용 값 (AWS: partition)
+
+
+class ScanManifest(_TargetV1, _Frozen):
     """점검 한 번의 정보와 스냅샷 파일 목록 (`scan.json`).
 
     점검 폴더에 맨 마지막에 쓴다. 이 파일이 없는 폴더는 중단된 점검이다.
     `snapshots`는 서비스 이름 → 스냅샷 파일의 SHA-256. 불러올 때 대조해 손상·수정을 찾는다.
+    형식 버전 1(AWS 전용, `account_id` 등)도 읽는다.
     """
 
-    format_version: Literal[1] = 1
+    format_version: Literal[2] = 2
     scan_id: str
-    account_id: AccountId
-    partition: str
-    caller_arn: str  # 점검 수행 주체
-    home_region: str
-    regions: tuple[str, ...]
+    provider: ProviderName
+    scope_id: ScopeId
+    principal: str  # 점검 수행 주체
+    home_location: str
+    locations: tuple[str, ...]
     kompass_version: str
     started_at: UtcDatetime
     finished_at: UtcDatetime
     snapshots: dict[str, str]
-    # 리전 전체 접근 거부로 점검 범위에서 뺀 리전 → 거부 메시지 (ADR-028). 양호가 아니라 범위 밖이다
-    excluded_regions: dict[str, str] = {}
+    # 위치 전체 접근 거부로 점검 범위에서 뺀 위치 → 거부 메시지 (ADR-028). 양호가 아니라 범위 밖이다
+    excluded_locations: dict[str, str] = {}
+    provider_details: JsonObject = {}  # 공급자 전용 값 (AWS: partition)
 
 
-class EvaluationReport(_Frozen):
+class EvaluationReport(_TargetV1, _Frozen):
     """판정 결과 파일 (`*.findings.json`).
 
     같은 스냅샷을 어떤 기준값과 버전으로 판정했는지 재현할 수 있도록 판정 조건을 함께 남긴다.
     """
 
-    format_version: Literal[1] = 1
+    format_version: Literal[2] = 2
     scan_id: str
-    account_id: AccountId
+    provider: ProviderName
+    scope_id: ScopeId
     kompass_version: str
     evaluated_at: UtcDatetime
     settings: JsonObject  # 적용한 판정 기준값 (kompass.yaml + 기본값)
@@ -274,7 +340,16 @@ class EvidenceRequestGroup(_Frozen):
 class AuditReport(_Frozen):
     """보고서 원본 데이터. 리포터(JSON·Markdown·Excel)는 이것만 읽는다."""
 
-    format_version: Literal[1] = 1
+    format_version: Literal[2] = 2
+
+    @model_validator(mode="before")
+    @classmethod
+    def _from_v1(cls, data: Any) -> Any:
+        # 안의 모델은 각자 버전 1을 바꾼다. 보고서 자체는 버전 번호만 바뀐다
+        if isinstance(data, dict) and data.get("format_version") == 1:
+            return {**data, "format_version": 2}
+        return data
+
     scan: ScanManifest
     evaluation: EvaluationReport
     mapping_digest: str  # 매핑 데이터 파일의 SHA-256
@@ -443,12 +518,13 @@ class RiskAssessment(_Frozen):
     usage: TokenUsage
 
 
-class ExplanationReport(_Frozen):
+class ExplanationReport(_TargetV1, _Frozen):
     """해설 결과 파일 (`*.explanations.json`). 원본 식별정보가 복원되어 있으므로 커밋하지 않는다."""
 
-    format_version: Literal[1] = 1
+    format_version: Literal[2] = 2
     scan_id: str
-    account_id: AccountId
+    provider: ProviderName
+    scope_id: ScopeId
     findings_evaluated_at: UtcDatetime  # 어떤 판정 결과를 해설했는가
     generated_at: UtcDatetime
     model: str  # 설정한 모델
@@ -575,12 +651,13 @@ class InvestigationFailure(_Frozen):
     error: str
 
 
-class InvestigationReport(_Frozen):
+class InvestigationReport(_TargetV1, _Frozen):
     """조사 결과 파일 (`*.investigation.json`). 원본 식별정보가 담기므로 커밋하지 않는다."""
 
-    format_version: Literal[1] = 1
+    format_version: Literal[2] = 2
     scan_id: str
-    account_id: AccountId
+    provider: ProviderName
+    scope_id: ScopeId
     findings_evaluated_at: UtcDatetime  # 어떤 판정 결과를 조사했는가
     generated_at: UtcDatetime
     model: str
@@ -678,12 +755,13 @@ class EvidenceUnreadable(_Frozen):
     problem: str
 
 
-class EvidenceReviewReport(_Frozen):
+class EvidenceReviewReport(_TargetV1, _Frozen):
     """증적 검토 결과 파일 (`*.evidence-review.json`). 문서 원문 구절이 담기므로 커밋하지 않는다."""
 
-    format_version: Literal[1] = 1
+    format_version: Literal[2] = 2
     scan_id: str
-    account_id: AccountId
+    provider: ProviderName
+    scope_id: ScopeId
     findings_evaluated_at: UtcDatetime  # 어떤 판정 결과에 대한 증적인가
     generated_at: UtcDatetime
     model: str

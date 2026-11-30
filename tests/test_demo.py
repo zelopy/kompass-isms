@@ -18,7 +18,7 @@ def test_demo_report_is_deterministic() -> None:
 
 
 def test_demo_uses_example_account_only() -> None:
-    assert demo_report().scan.account_id == DEMO_ACCOUNT == "123456789012"
+    assert demo_report().scan.scope_id == DEMO_ACCOUNT == "123456789012"
     # 화면에 나오는 12자리 숫자(계정 ID 모양)는 예시 계정뿐이어야 한다
     assert set(
         re.findall(
@@ -31,7 +31,7 @@ def test_demo_uses_example_account_only() -> None:
 def test_demo_covers_every_view() -> None:
     report = demo_report()
     assert {f.status for f in report.findings} == set(Status)
-    assert report.scan.excluded_regions
+    assert report.scan.excluded_locations
     assert report.evaluation.skipped_rules
     assert report.explanations is not None and report.explanations.assessment is not None
     assert any(not e.verified and e.problems for e in report.explanations.explanations)
@@ -62,4 +62,4 @@ def test_demo_is_up_to_date() -> None:
         "docs/demo/index.html이 현재 리포터 출력과 다름. "
         "`uv run python scripts/build_demo.py`로 다시 생성 필요"
     )
-    assert extract_payload(committed)["report"]["scan"]["account_id"] == DEMO_ACCOUNT
+    assert extract_payload(committed)["report"]["scan"]["scope_id"] == DEMO_ACCOUNT

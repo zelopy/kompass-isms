@@ -10,9 +10,11 @@ from pydantic import ValidationError
 from kompass.core.models import (
     Automation,
     CollectError,
+    EvaluationReport,
     ExplanationReport,
     Finding,
     Mappings,
+    ScanManifest,
     Severity,
     Snapshot,
     Status,
@@ -202,7 +204,7 @@ def test_snapshot_sequences_are_immutable() -> None:
         operation="iam:GetAccountSummary", region=None, error_code="E", message="m"
     )
     snapshot = _snapshot(errors=[error])
-    assert snapshot.regions == ("ap-northeast-2",)
+    assert snapshot.locations == ("ap-northeast-2",)
     assert snapshot.errors == (error,)
     assert not hasattr(snapshot.errors, "append")
 
@@ -229,10 +231,66 @@ def test_snapshot_records_collect_errors() -> None:
     assert _snapshot(errors=[error]).errors == (error,)
 
 
-@pytest.mark.parametrize("account_id", ["12345678901", "1234567890123", "12345678901a", ""])
-def test_snapshot_rejects_invalid_account_id(account_id: str) -> None:
+@pytest.mark.parametrize("scope_id", ["", "../x", "a/b", "a\\b", ".hidden", "a b"])
+def test_snapshot_rejects_path_unsafe_scope_id(scope_id: str) -> None:
+    # 점검 대상 ID는 저장 경로에 쓰인다. 공급자별 형식(AWS 12자리 등)은 공급자가 검사한다
     with pytest.raises(ValidationError):
-        _snapshot(account_id=account_id)
+        _snapshot(account_id=scope_id)
+
+
+def test_v1_snapshot_and_manifest_are_read_as_aws() -> None:
+    # 형식 버전 1(AWS 전용)은 불러올 때 버전 2 모양으로 바뀐다 (ADR-057)
+    snapshot = Snapshot.model_validate(
+        {
+            "service": "iam",
+            "account_id": "123456789012",
+            "regions": ["ap-northeast-2"],
+            "collected_at": "2026-10-13T12:00:00Z",
+            "data": {},
+        }
+    )
+    assert snapshot.scope_id == "123456789012"
+    assert snapshot.locations == ("ap-northeast-2",)
+    manifest = ScanManifest.model_validate(
+        {
+            "format_version": 1,
+            "scan_id": "s",
+            "account_id": "123456789012",
+            "partition": "aws-cn",
+            "caller_arn": "arn:aws-cn:iam::123456789012:user/a",
+            "home_region": "cn-north-1",
+            "regions": ["cn-north-1"],
+            "kompass_version": "0.1.0",
+            "started_at": "2026-10-13T12:00:00Z",
+            "finished_at": "2026-10-13T12:00:00Z",
+            "snapshots": {},
+            "excluded_regions": {"cn-northwest-1": "AccessDenied"},
+        }
+    )
+    assert manifest.format_version == 2
+    assert (manifest.provider, manifest.scope_id) == ("aws", "123456789012")
+    assert manifest.principal == "arn:aws-cn:iam::123456789012:user/a"
+    assert (manifest.home_location, manifest.locations) == ("cn-north-1", ("cn-north-1",))
+    assert manifest.excluded_locations == {"cn-northwest-1": "AccessDenied"}
+    assert manifest.provider_details == {"partition": "aws-cn"}
+
+
+def test_v2_with_v1_field_is_rejected() -> None:
+    # 버전 2 파일에 예전 필드가 섞이면 조용히 바꾸지 않고 검증 오류로 드러낸다
+    data = {
+        "format_version": 2,
+        "scan_id": "s",
+        "provider": "aws",
+        "scope_id": "123456789012",
+        "account_id": "123456789012",
+        "kompass_version": "0.1.0",
+        "evaluated_at": "2026-10-13T12:00:00Z",
+        "settings": {},
+        "skipped_rules": [],
+        "findings": [],
+    }
+    with pytest.raises(ValidationError):
+        EvaluationReport.model_validate(data)
 
 
 def test_snapshot_rejects_naive_datetime() -> None:

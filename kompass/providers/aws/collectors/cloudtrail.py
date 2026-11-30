@@ -66,8 +66,8 @@ class CloudTrailCollector:
 
         return Snapshot(
             service=self.service,
-            account_id=scan.account_id,
-            regions=tuple(sorted(clients)),
+            scope_id=scan.account_id,
+            locations=tuple(sorted(clients)),
             collected_at=collected_at,
             data=data,
             errors=tuple(recorder.errors),

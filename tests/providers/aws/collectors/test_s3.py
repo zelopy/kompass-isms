@@ -17,6 +17,7 @@ from kompass.core.snapshots import SnapshotStore, load_scan
 from kompass.providers.aws.collectors.s3 import BUCKET_DETAILS, S3Collector, bucket_region
 from kompass.providers.aws.guard import read_only_session
 from kompass.providers.aws.session import ScanContext
+from kompass.providers.registry import AWS
 from tests.providers.aws.collectors.stubbing import StubbingSession
 
 ACCOUNT = "123456789012"
@@ -183,7 +184,7 @@ def test_buckets_in_all_regions_regardless_of_scan_regions(aws: None) -> None:
     regions = {b["Name"]: b["Region"] for b in snapshot.data["buckets"]}
     assert regions == {"seoul": HOME, "tokyo": TOKYO}
     assert set(snapshot.data["bucket_details"]) == {"seoul", "tokyo"}
-    assert snapshot.regions == (TOKYO, HOME)
+    assert snapshot.locations == (TOKYO, HOME)
 
 
 def test_no_buckets(aws: None) -> None:
@@ -196,7 +197,7 @@ def test_snapshot_round_trips_through_store(aws: None, tmp_path: Path) -> None:
     _create_bucket("plain")
     scan = _scan()
     snapshot = S3Collector().collect(scan)
-    writer = SnapshotStore(tmp_path / ".kompass").begin(scan)
+    writer = SnapshotStore(tmp_path / ".kompass").begin(AWS.scan_target(scan))
     writer.write(snapshot)
     assert load_scan(writer.finish())[1]["s3"] == snapshot
 

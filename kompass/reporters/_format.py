@@ -8,7 +8,7 @@ import json
 from datetime import datetime, timedelta, timezone
 from typing import Any
 
-from kompass.core.models import AuditReport, ItemOutcome, Status
+from kompass.core.models import AuditReport, ItemOutcome, ScanManifest, Status
 
 KST = timezone(timedelta(hours=9), "KST")
 
@@ -34,6 +34,11 @@ DISCLAIMER = (
     "이 보고서는 점검 보조 자료이며 ISMS-P 인증 심사 결과를 보장하지 않음. "
     "ISMS-P 매핑은 원문 검증 전 초안임."
 )
+
+
+def partition_label(scan: ScanManifest) -> str:
+    """점검 정보의 파티션 표기. AWS는 `provider_details.partition`, 없으면 공급자 이름."""
+    return str(scan.provider_details.get("partition", scan.provider))
 
 
 def kst(value: datetime) -> str:

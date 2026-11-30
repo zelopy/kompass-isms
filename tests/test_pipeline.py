@@ -18,6 +18,7 @@ from kompass.pipeline import (
     default_findings_path,
     evaluate_scan,
     exceeds,
+    make_report,
     write_report,
 )
 from kompass.providers.aws.collectors.iam import IamCollector
@@ -65,7 +66,7 @@ def test_collect_and_evaluate_selected_services(aws: None, store: SnapshotStore)
 
     manifest, report = evaluate_scan(AWS, result.scan_path, Settings())
     assert manifest.scan_id == report.scan_id
-    assert report.account_id == ACCOUNT
+    assert report.scope_id == ACCOUNT and report.provider == "aws"
     assert {f.rule_id for f in report.findings} >= {"SG-001", "VPC-001"}
     assert "CT-001" in report.skipped_rules  # 수집하지 않은 서비스는 PASS가 아니라 건너뜀
     assert report.settings["ec2"]["admin_ports"] == [22, 3389]
@@ -105,6 +106,60 @@ def test_report_round_trips(aws: None, store: SnapshotStore) -> None:
     assert path == store.root / "findings" / ACCOUNT / f"{report.scan_id}.findings.json"
     assert EvaluationReport.model_validate_json(path.read_text(encoding="utf-8")) == report
     assert not list(path.parent.glob("*.tmp"))
+
+
+def test_v1_files_on_disk_still_evaluate_and_report(store: SnapshotStore) -> None:
+    # ADR-057 이전(형식 버전 1, AWS 전용)에 저장한 점검·판정 결과를 그대로 다시 판정하고
+    # 보고서를 만들 수 있어야 한다. 해시 대조는 저장된 바이트 기준이라 영향이 없다
+    import hashlib
+    import json
+
+    scan_id = "20261001T000000Z-ab12"
+    folder = store.root / "snapshots" / ACCOUNT / scan_id
+    folder.mkdir(parents=True)
+    snapshot = json.dumps(
+        {
+            "service": "ec2",
+            "account_id": ACCOUNT,
+            "regions": [HOME],
+            "collected_at": "2026-10-01T00:00:00Z",
+            "data": {"regions": {HOME: {"security_groups": [], "network_interfaces": []}}},
+            "errors": [],
+        }
+    ).encode("utf-8")
+    (folder / "ec2.json").write_bytes(snapshot)
+    manifest = {
+        "format_version": 1,
+        "scan_id": scan_id,
+        "account_id": ACCOUNT,
+        "partition": "aws",
+        "caller_arn": f"arn:aws:iam::{ACCOUNT}:user/security_manager",
+        "home_region": HOME,
+        "regions": [HOME],
+        "kompass_version": "0.1.0",
+        "started_at": "2026-10-01T00:00:00Z",
+        "finished_at": "2026-10-01T00:00:00Z",
+        "snapshots": {"ec2": hashlib.sha256(snapshot).hexdigest()},
+        "excluded_regions": {"eu-west-1": "AccessDenied: scp"},
+    }
+    (folder / "scan.json").write_text(json.dumps(manifest), encoding="utf-8")
+
+    loaded, report = evaluate_scan(AWS, folder, Settings())
+    assert (loaded.provider, loaded.scope_id) == ("aws", ACCOUNT)
+    assert loaded.excluded_locations == {"eu-west-1": "AccessDenied: scp"}
+    assert (report.provider, report.scope_id, report.format_version) == ("aws", ACCOUNT, 2)
+
+    # 버전 1 판정 결과 파일도 보고서로 만든다
+    v1 = report.model_dump(mode="json")
+    v1["account_id"] = v1.pop("scope_id")
+    del v1["provider"]
+    v1["format_version"] = 1
+    findings_path = store.root / "findings" / ACCOUNT / f"{scan_id}.findings.json"
+    findings_path.parent.mkdir(parents=True)
+    findings_path.write_text(json.dumps(v1), encoding="utf-8")
+    audit = make_report(store, findings_path)
+    assert audit.scan.scope_id == ACCOUNT and audit.evaluation.scope_id == ACCOUNT
+    assert audit.scan.provider_details == {"partition": "aws"}
 
 
 # --- --fail-on ---
@@ -204,7 +259,7 @@ def _explanation_file(store: SnapshotStore, evaluated_at: datetime) -> Path:
 
     report = ExplanationReport(
         scan_id=DEFAULT.scan.scan_id,
-        account_id=DEFAULT.scan.account_id,
+        account_id=DEFAULT.scan.scope_id,
         findings_evaluated_at=evaluated_at,
         generated_at=evaluated_at,
         model="m",
@@ -215,7 +270,7 @@ def _explanation_file(store: SnapshotStore, evaluated_at: datetime) -> Path:
         usage=TokenUsage(),
         estimated_cost_usd=None,
     )
-    path = default_explanations_path(store, DEFAULT.scan.account_id, DEFAULT.scan.scan_id)
+    path = default_explanations_path(store, DEFAULT.scan.scope_id, DEFAULT.scan.scan_id)
     return write_report(report, path)
 
 
@@ -224,7 +279,7 @@ def test_attach_matching_explanations(tmp_path: Path) -> None:
 
     store = SnapshotStore(tmp_path)
     path = _explanation_file(store, DEFAULT.evaluation.evaluated_at)
-    assert path.parent == tmp_path / "explanations" / DEFAULT.scan.account_id
+    assert path.parent == tmp_path / "explanations" / DEFAULT.scan.scope_id
     attached, warning = attach_explanations(store, DEFAULT)
     assert attached.explanations is not None and warning is None
 
@@ -249,7 +304,7 @@ def test_corrupt_explanations_are_skipped_with_warning(tmp_path: Path) -> None:
     from tests.reporters.sample import DEFAULT
 
     store = SnapshotStore(tmp_path)
-    path = default_explanations_path(store, DEFAULT.scan.account_id, DEFAULT.scan.scan_id)
+    path = default_explanations_path(store, DEFAULT.scan.scope_id, DEFAULT.scan.scan_id)
     path.parent.mkdir(parents=True)
     path.write_text("{broken", encoding="utf-8")
     attached, warning = attach_explanations(store, DEFAULT)
@@ -263,9 +318,9 @@ def test_attach_matching_investigations(tmp_path: Path) -> None:
 
     store = SnapshotStore(tmp_path)
     assert INVESTIGATED.investigations is not None
-    path = default_investigations_path(store, DEFAULT.scan.account_id, DEFAULT.scan.scan_id)
+    path = default_investigations_path(store, DEFAULT.scan.scope_id, DEFAULT.scan.scan_id)
     write_report(INVESTIGATED.investigations, path)
-    assert path.parent == tmp_path / "investigations" / DEFAULT.scan.account_id
+    assert path.parent == tmp_path / "investigations" / DEFAULT.scan.scope_id
     attached, warning = attach_investigations(store, DEFAULT)
     assert attached.investigations is not None and warning is None
 
@@ -276,8 +331,8 @@ def test_attach_matching_evidence_reviews(tmp_path: Path) -> None:
 
     store = SnapshotStore(tmp_path)
     assert REVIEWED.evidence_reviews is not None
-    path = default_evidence_review_path(store, DEFAULT.scan.account_id, DEFAULT.scan.scan_id)
+    path = default_evidence_review_path(store, DEFAULT.scan.scope_id, DEFAULT.scan.scan_id)
     write_report(REVIEWED.evidence_reviews, path)
-    assert path.parent == tmp_path / "evidence-reviews" / DEFAULT.scan.account_id
+    assert path.parent == tmp_path / "evidence-reviews" / DEFAULT.scan.scope_id
     attached, warning = attach_evidence_reviews(store, DEFAULT)
     assert attached.evidence_reviews == REVIEWED.evidence_reviews and warning is None

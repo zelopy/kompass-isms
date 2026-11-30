@@ -115,10 +115,19 @@ class Severity(StrEnum):
     LOW = "low"
     INFO = "info"
 
+class ScanTarget(BaseModel):     # 공급자가 점검 세션에서 만든다 (Provider.scan_target)
+    provider: str                 # "aws" | "azure" | "gcp"
+    scope_id: str                 # AWS 계정 ID, Azure 구독 ID, GCP 프로젝트 ID (경로에 안전한 문자만)
+    principal: str                # 점검 수행 주체 (AWS 호출자 ARN 등)
+    home_location: str            # AWS 기본 리전 등
+    locations: tuple[str, ...]    # 위치 단위 리소스를 점검할 위치 (AWS 리전 등)
+    excluded_locations: tuple[tuple[str, str], ...]  # 접근 거부로 범위에서 뺀 위치 (ADR-028)
+    provider_details: dict[str, Any]  # 공급자 전용 값 (AWS: partition)
+
 class Snapshot(BaseModel):
     service: str                  # collector 이름 ("iam", "s3", "ec2", ...)
-    account_id: str
-    regions: tuple[str, ...]
+    scope_id: str                 # 점검 대상. 공급자는 scan.json에 있다
+    locations: tuple[str, ...]    # 수집한 위치 (AWS 리전 등)
     collected_at: datetime        # UTC
     data: dict[str, Any]          # API 응답 원본(필요한 부분), JSON 호환으로 정규화
     errors: tuple[CollectError, ...]  # API별 실패 기록
@@ -223,7 +232,7 @@ class Rule(Protocol):
 - 불러올 때 파일별 SHA-256을 `scan.json`과 대조해 손상·수정을 찾는다. 증적 신뢰성을 위한 장치이며, `scan.json` 자체까지 바꾸는 의도적 위조는 막지 못한다.
 - 모든 파일은 UTF-8로 쓰고, 임시 파일에 쓴 뒤 이름을 바꾼다. 점검 폴더는 이미 있으면 덮어쓰지 않고 실패하며, POSIX에서는 소유자 전용 권한(0700)으로 만든다.
 - 최신 점검 찾기는 완료된 점검 중 시작 시각이 가장 늦은 것이다. 계정을 지정하지 않았는데 여러 계정의 점검이 있으면 오류를 낸다.
-- `format_version`을 기록하고, 모르는 버전은 불러오지 않는다.
+- `format_version`을 기록하고, 모르는 버전은 불러오지 않는다. 지금은 버전 2다 (ADR-057). 버전 1(AWS 전용: `account_id`, `partition`, `caller_arn`, `home_region`, `regions`, `excluded_regions`)은 기한 없이 읽으며, 불러올 때 `provider="aws"`, `scope_id`, `provider_details.partition`, `principal`, `home_location`, `locations`, `excluded_locations`로 바꾼다. 버전 2 파일에 예전 필드가 섞이면 바꾸지 않고 검증 오류로 드러낸다.
 - 오래된 스냅샷은 자동으로 지우지 않는다.
 
 ## 점검 세션

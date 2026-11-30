@@ -102,8 +102,8 @@ class IamCollector:
 
         return Snapshot(
             service=self.service,
-            account_id=scan.account_id,
-            regions=scan.enabled_regions or scan.regions,
+            scope_id=scan.account_id,
+            locations=scan.enabled_regions or scan.regions,
             collected_at=collected_at,
             data=data,
             errors=tuple(recorder.errors),

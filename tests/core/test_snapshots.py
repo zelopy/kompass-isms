@@ -17,6 +17,7 @@ from kompass.core.snapshots import (
     load_scan,
 )
 from kompass.providers.aws.session import ScanContext
+from kompass.providers.registry import AWS
 
 ACCOUNT = "123456789012"
 OTHER_ACCOUNT = "210987654321"
@@ -59,7 +60,9 @@ def store(tmp_path: Path) -> SnapshotStore:
 
 
 def _write_scan(store: SnapshotStore, *snapshots: Snapshot, started_at: datetime = T0) -> Path:
-    writer = store.begin(_scan(snapshots[0].account_id if snapshots else ACCOUNT), started_at)
+    writer = store.begin(
+        AWS.scan_target(_scan(snapshots[0].scope_id if snapshots else ACCOUNT)), started_at
+    )
     for snapshot in snapshots:
         writer.write(snapshot)
     return writer.finish()
@@ -72,11 +75,11 @@ def test_round_trip(store: SnapshotStore) -> None:
     original = _snapshot()
     manifest, snapshots = load_scan(_write_scan(store, original))
     assert snapshots == {"cloudtrail": original}
-    assert manifest.account_id == ACCOUNT
-    assert manifest.caller_arn.endswith("user/security_manager")
-    assert manifest.regions == ("ap-northeast-2",)
+    assert manifest.scope_id == ACCOUNT
+    assert manifest.principal.endswith("user/security_manager")
+    assert manifest.locations == ("ap-northeast-2",)
     assert manifest.started_at == T0
-    assert manifest.format_version == 1
+    assert manifest.format_version == 2
     assert set(manifest.snapshots) == {"cloudtrail"}
 
 
@@ -121,20 +124,20 @@ def test_no_temp_files_left(store: SnapshotStore) -> None:
 
 
 def test_duplicate_service_rejected(store: SnapshotStore) -> None:
-    writer = store.begin(_scan(), T0)
+    writer = store.begin(AWS.scan_target(_scan()), T0)
     writer.write(_snapshot())
     with pytest.raises(ValueError, match="cloudtrail"):
         writer.write(_snapshot())
 
 
 def test_other_account_snapshot_rejected(store: SnapshotStore) -> None:
-    writer = store.begin(_scan(), T0)
+    writer = store.begin(AWS.scan_target(_scan()), T0)
     with pytest.raises(ValueError, match=OTHER_ACCOUNT):
         writer.write(_snapshot(account_id=OTHER_ACCOUNT))
 
 
 def test_write_after_finish_rejected(store: SnapshotStore) -> None:
-    writer = store.begin(_scan(), T0)
+    writer = store.begin(AWS.scan_target(_scan()), T0)
     writer.write(_snapshot())
     writer.finish()
     with pytest.raises(RuntimeError):
@@ -143,7 +146,7 @@ def test_write_after_finish_rejected(store: SnapshotStore) -> None:
 
 @pytest.mark.parametrize("service", ["../evil", "a/b", "", "Cloud Trail"])
 def test_unsafe_service_name_rejected(store: SnapshotStore, service: str) -> None:
-    writer = store.begin(_scan(), T0)
+    writer = store.begin(AWS.scan_target(_scan()), T0)
     with pytest.raises(ValueError):
         writer.write(_snapshot(service=service))
 
@@ -152,7 +155,7 @@ def test_unsafe_service_name_rejected(store: SnapshotStore, service: str) -> Non
 
 
 def test_unfinished_scan_cannot_be_loaded(store: SnapshotStore) -> None:
-    writer = store.begin(_scan(), T0)
+    writer = store.begin(AWS.scan_target(_scan()), T0)
     writer.write(_snapshot())
     with pytest.raises(IncompleteScanError):
         load_scan(writer.path)
@@ -190,7 +193,7 @@ def test_unknown_format_version_rejected(store: SnapshotStore) -> None:
 def test_latest_scan_picks_newest_complete(store: SnapshotStore) -> None:
     _write_scan(store, _snapshot(), started_at=T0)
     newest = _write_scan(store, _snapshot(), started_at=datetime(2026, 10, 14, tzinfo=UTC))
-    unfinished = store.begin(_scan(), datetime(2026, 10, 15, tzinfo=UTC))
+    unfinished = store.begin(AWS.scan_target(_scan()), datetime(2026, 10, 15, tzinfo=UTC))
     unfinished.write(_snapshot())
     assert store.latest_scan() == newest
 
@@ -260,7 +263,7 @@ def test_manifest_records_excluded_regions(store: SnapshotStore) -> None:
         regions=("ap-northeast-2",),
         excluded_regions=(("eu-west-1", "AccessDenied: scp"),),
     )
-    writer = store.begin(scan, T0)
+    writer = store.begin(AWS.scan_target(scan), T0)
     writer.write(_snapshot())
     manifest, _ = load_scan(writer.finish())
-    assert manifest.excluded_regions == {"eu-west-1": "AccessDenied: scp"}
+    assert manifest.excluded_locations == {"eu-west-1": "AccessDenied: scp"}
