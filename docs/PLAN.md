@@ -158,7 +158,18 @@
   - [x] 매뉴얼 보강: uv 설치·PATH·사내망 인증서, AWS 설정 파일 작성(Windows), 역할 프로필 콘솔 설명, 연결 확인, 문제 해결
   - [x] AWS 설정 파일 형식 오류(`ConfigParseError`)를 세션 오류 안내 메시지로 처리
   - [x] CT-002: 추적 버킷이 없으면(`NoSuchBucket`) FAIL, 추적·로깅 상태 증적, ERROR 메시지에 오류 코드 (ADR-056)
-- [ ] Azure 지원
+- [ ] 클라우드 공급자별 구조 전환 (ADR-057). 2~6은 AWS 동작을 바꾸지 않음
+  - [x] 결합 지점 검토와 구조 결정 (2026-11-30, ADR-057)
+  - [ ] CLAUDE.md 갱신: 원칙 2 허용 API 문구, 룰 경로 예시 (사용자 확인)
+  - [ ] 이동만 하는 커밋: AWS 코드 → `providers/aws/`, 공용 코드 → `core/`·`standards/`, import 경로만 수정 (커밋 전 diff 확인)
+  - [ ] 경계 정리: import 방향 규칙 테스트, `Provider` 프로토콜·레지스트리, 점검한 공급자의 룰만 실행
+  - [ ] 스키마 v2(`provider`·`scope_id`)와 v1 읽기 호환, 저장 경로 `reports/<provider>-<scope_id>/`
+  - [ ] 공급자별 커버리지(`coverage.yaml`)·룰 매핑·증적 요청 분리, COVERAGE.md 공급자별 표
+  - [ ] 공용 부품 추출: 수집 오류 분류기, 마스킹 식별자 체계, 가드 계약 테스트
+  - [ ] 기준값 `aws:` 아래로 이동, 예전 모양 읽기·안내, 섞이면 중단
+  - [ ] ARCHITECTURE.md·RULES.md·MANUAL.md 갱신
+- [ ] Azure 지원 (공급자 ADR 먼저: 의존성, 가드 방식, 1차 범위)
+  - [ ] 문구·`Remediation.commands` 일반화 (Azure 해설이 필요할 때, 평가셋 재실행)
 - [ ] 다른 기준 추가 (CSAP 등)
 
 ### 후보 (결정 기록에서 미룬 것, 우선순위 미정)
