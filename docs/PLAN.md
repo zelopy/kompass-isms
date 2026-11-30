@@ -173,7 +173,7 @@
     - [x] 조사 도구 공용 틀을 `agent/`로 (`agent/tooling.py`의 `Toolset`, AWS는 `AwsToolset`), `tests/agent/test_tools.py`와 픽스처를 `tests/providers/aws/`로
     - [x] 평가 채점기의 AWS CLI 검증기(botocore)를 `providers/aws/cli_check.py`로, 필수 인자로 넘김
     - [x] 바뀐 뒤 출력 비교 (78개 파일 차이 0), 공개 데모 동일, 남은 위반은 `core/snapshots.py`뿐
-    - [ ] 사용자: 실습 계정 점검 전후 findings.json 비교 (점검 ID·시각 제외)
+    - [x] 실제 계정 점검 전후 비교 (2026-12-01, 4단계 완료 시점에 함께 확인). 실습 계정 프로필이 이 PC에 없어 사용자 개인 계정(IAM 사용자, `SecurityAudit`)으로 `main`과 브랜치를 연달아 점검: 활성 리전 17개, finding 462건, 수집 실패 0건. 키·상태·메시지·심각도 모두 같음. 다른 것은 실제 AWS 쪽 변화뿐: CloudTrail 최근 전달 시각, IAM 역할 최근 사용 시각, EC2 응답의 목록 순서(VPC-002 finding 순서, 순서를 무시하면 스냅샷 같음). 보고서는 매핑 데이터 해시만 다름(주석 경로 수정, 예상한 차이). `main`이 쓴 버전 1 파일만 있는 저장소로 브랜치에서 보고서를 만들어도 같음. 실습 통합 테스트(`pytest -m lab`)는 실습 계정 준비 후
     - 위반 (이동 시점, 8곳, 3단계에서 7곳 해소): 룰 제목 조회로 AWS 룰 목록을 읽는 `interpreter/explainer.py`·`assessor.py`, `reporters/_format.py`, `agent/investigator.py`·`mcp_server.py`. AWS 세션·도구를 쓰는 `core/snapshots.py`, `agent/toolbox.py`. botocore를 쓰는 `evals/grader.py`
   - [x] 스키마 v2와 CLI (4단계) (2026-12-01)
     - [x] `provider`·`scope_id` 스키마, v1 읽기 호환 (기한 없음) (2026-12-01). `ScanTarget`·`Provider.scan_target`, 남은 경계 위반(`core/snapshots.py`) 해소, AWS 계정 ID 형식 검사는 AWS 공급자로. 디스크의 버전 1 점검·판정 결과로 재판정·보고서 테스트
