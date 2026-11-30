@@ -62,15 +62,17 @@ kompass는 AWS 계정의 설정을 **읽기 전용**으로 수집하고, 코드�
 
 | 명령 | AWS 호출 | LLM 호출 | 하는 일 |
 |---|---|---|---|
-| `collect` | 함 (읽기) | 안 함 | 설정을 수집해 스냅샷으로 저장 |
+| `aws collect` | 함 (읽기) | 안 함 | 설정을 수집해 스냅샷으로 저장 |
 | `evaluate` | 안 함 | 안 함 | 저장된 스냅샷을 판정 |
-| `scan` | 함 (읽기) | 안 함 | collect + evaluate (+ 보고서) |
+| `aws scan` | 함 (읽기) | 안 함 | collect + evaluate (+ 보고서) |
 | `report` | 안 함 | 안 함 | 판정 결과에 매핑을 붙여 보고서 생성 |
 | `evidence` | 안 함 | 안 함 | 담당자 증적 요청서 생성 |
 | `explain` 💲 | 안 함 | 함 | 조치가 필요한 결과의 룰별 해설, 종합 위험 평가 |
-| `investigate` 💲 | 함 (읽기) | 함 | 취약·검토 필요 결과의 추가 조사 |
+| `aws investigate` 💲 | 함 (읽기) | 함 | 취약·검토 필요 결과의 추가 조사 |
 | `review-evidence` 💲 | 안 함 | 함 | 제출된 증적 문서 검토 |
-| `mcp` | 함 (읽기) | 클라이언트가 함 | 판정 결과와 조사 도구를 MCP 서버로 제공 |
+| `aws mcp` | 함 (읽기) | 클라이언트가 함 | 판정 결과와 조사 도구를 MCP 서버로 제공 |
+
+클라우드에 접속하는 명령(`collect`, `scan`, `investigate`, `mcp`)은 공급자 하위 명령이다: `kompass aws scan`. 저장 파일만 읽는 명령은 공급자를 저장 파일에서 알아내므로 그대로 `kompass report`처럼 쓴다. 예전 명령(`kompass scan` 등)도 `kompass aws …`의 별칭으로 계속 동작하며, 실행하면 새 명령을 쓰라는 안내만 표준 오류로 출력한다 (ADR-057).
 
 ### 1.4 LLM 기능은 언제 쓰나
 
@@ -320,7 +322,7 @@ ec2:
 [2.2](#22-설치)의 설치와 [2.3](#23-점검용-aws-자격증명)의 프로필 설정, 연결 확인을 마친 뒤 실행한다.
 
 ```bash
-uv run kompass scan --profile <점검 프로필> --account-id <대상 계정 ID> --report md --report xlsx
+uv run kompass aws scan --profile <점검 프로필> --account-id <대상 계정 ID> --report md --report xlsx
 ```
 
 1. 계정·호출자·리전을 확인해 출력한다.
@@ -340,7 +342,7 @@ Excel 점검표의 "KISA 항목" 시트부터 본다. 결과 읽는 법은 [6.2]
 |---|---|---|
 | 1. 사전 협의 | 대상 계정·리전 확정, 점검용 IAM 사용자 또는 역할 발급(`SecurityAudit`만), 기관 기준값 확인 | — |
 | 2. 준비 | 프로필 설정, `kompass.yaml` 작성 | [2.3](#23-점검용-aws-자격증명), [2.5](#25-판정-기준값-파일-kompassyaml) |
-| 3. 점검 | 수집·판정·보고서 | `scan --account-id … --report md --report xlsx` |
+| 3. 점검 | 수집·판정·보고서 | `aws scan --account-id … --report md --report xlsx` |
 | 4. 결과 확인 | "확인 불가" 결과의 원인(권한·SCP) 확인, 필요하면 권한 보완 후 다시 점검 | [5.4](#54-판정-상태), [13장](#13-문제-해결) |
 | 5. 수동 항목 | 증적 요청서를 담당자에게 전달, 제출 문서 수령 | `evidence` |
 | 6. 증적 검토 (선택) | 제출 문서를 LLM으로 1차 검토하고 사람이 최종 판단 | `review-evidence` 💲 |
@@ -352,10 +354,10 @@ kompass의 "검토 필요"·"수동 점검" 항목은 사람이 증적을 보고
 
 ## 5. 수집과 판정
 
-### 5.1 수집 (`collect`)
+### 5.1 수집 (`aws collect`)
 
 ```bash
-uv run kompass collect --profile <점검 프로필> --account-id <대상 계정 ID> [--regions <리전,…>] [--service <서비스>]
+uv run kompass aws collect --profile <점검 프로필> --account-id <대상 계정 ID> [--regions <리전,…>] [--service <서비스>]
 ```
 
 **점검 범위**
@@ -397,7 +399,7 @@ uv run kompass evaluate [--scan <점검 폴더>] [--config kompass.yaml] [--fail
 | `error` | 취약, 확인 불가 |
 | `review` | 취약, 확인 불가, 검토 필요 |
 
-### 5.3 한 번에 실행 (`scan`)
+### 5.3 한 번에 실행 (`aws scan`)
 
 `collect`와 `evaluate`를 이어서 실행하고, `--report`를 주면 보고서까지 만든다. 옵션은 두 명령의 것을 함께 쓴다. `kompass.yaml` 오류는 AWS를 호출하기 전에 드러난다.
 
@@ -561,11 +563,11 @@ uv run kompass explain --assessment-only --report md   # 종합 위험 평가만
 - 해설 뒤 다시 판정하면 해설이 보고서에 붙지 않는다. 다시 해설해야 한다.
 - 모델·effort·최대 출력 토큰·시간 제한은 `kompass.yaml`의 `llm:` ([부록 B](#b-kompassyaml-전체-키)).
 
-## 9. 에이전트 추가 조사 (`investigate`) 💲
+## 9. 에이전트 추가 조사 (`aws investigate`) 💲
 
 ```bash
-uv run kompass investigate --dry-run                                   # 대상과 최대 비용만
-uv run kompass investigate --profile <점검 프로필> --report md --report xlsx
+uv run kompass aws investigate --dry-run                                   # 대상과 최대 비용만
+uv run kompass aws investigate --profile <점검 프로필> --report md --report xlsx
 ```
 
 취약·검토 필요 결과를 룰 단위로 에이전트가 추가 조사한다. 예를 들어 공개 버킷이면 버킷 정책 전문과 CloudTrail 데이터 이벤트 기록 여부를, 관리자 권한이면 정책 시뮬레이션 결과를 조회한다. 판정은 바꾸지 않는다.
@@ -578,13 +580,13 @@ uv run kompass investigate --profile <점검 프로필> --report md --report xls
 - **마스킹**: 도구 결과도 가린 뒤 LLM에 보낸다. LLM이 자리표시자로 도구를 호출하면 kompass가 로컬에서 원래 값으로 바꿔 조회한다.
 - 결과 파일: `reports/investigations/aws/<계정 ID>/<점검 ID>.investigation.json` (도구 호출 기록 포함). 보고서 "추가 조사 (참고)" 절·시트.
 
-## 10. MCP 서버 연동 (`mcp`)
+## 10. MCP 서버 연동 (`aws mcp`)
 
 Claude Code 같은 MCP 클라이언트에서 판정 결과를 조회하고 추가 조사를 대화형으로 할 수 있다. 클라이언트가 서버를 실행하므로 직접 실행할 일은 없다.
 
 ```bash
 # Claude Code에 등록
-claude mcp add kompass -- uv --directory <저장소 경로> run kompass mcp --profile <점검 프로필>
+claude mcp add kompass -- uv --directory <저장소 경로> run kompass aws mcp --profile <점검 프로필>
 ```
 
 - 도구: 판정 결과 조회 `kompass_findings`(상태·룰로 거르기, 페이지 단위)와 [9장](#9-에이전트-추가-조사-investigate-)의 조사 도구 12개. 판정을 바꾸는 도구는 없다.
@@ -646,7 +648,7 @@ reports/
 
 - 점검 ID는 UTC 시작 시각과 무작위 접미사다 (예: `20261013T120000Z-a1b2`).
 - `scan.json`이 없는 점검 폴더는 중단된 점검이므로 쓰지 않는다.
-- 명령에서 판정 결과나 점검을 지정하지 않으면 가장 최근 것을 쓴다. 저장 위치에 여러 계정의 결과가 있으면 `--account-id`로 계정을 지정해야 한다.
+- 명령에서 판정 결과나 점검을 지정하지 않으면 가장 최근 것을 쓴다. 저장 위치에 여러 대상의 결과가 있으면 `--target`(AWS는 `--account-id`도 됨)으로 대상을 지정해야 한다.
 - 기계가 읽는 결과는 `<종류>/<공급자>/<대상 ID>/`에, 사람이 보는 보고서는 `<공급자>-<대상 ID>/`에 둔다 (AWS는 공급자 `aws`, 대상 ID는 계정 ID). 이전 버전이 만든 `findings/<계정 ID>/`, `snapshots/<계정 ID>/` 등의 결과도 그대로 읽으며, 그 점검으로 새로 만드는 해설·조사·보고서는 새 위치에 쓴다. 이전 버전의 보고서 폴더(`reports/<계정 ID>/`)는 옮기지 않는다.
 
 ## 13. 문제 해결
@@ -679,7 +681,8 @@ reports/
 | `기본 리전 … 에 연결할 수 없습니다` | 리전 이름과 네트워크(프록시, 방화벽)를 확인한다 |
 | 결과에 확인 불가가 많음 | 증적의 오류 코드를 본다. `AccessDenied`·`UnauthorizedOperation`이면 점검 주체의 정책·SCP를 확인하고 다시 점검한다 |
 | IAM-003·005·006이 사용자별로 확인 불가 | 자격증명 보고서 생성 뒤에 만든 사용자다. AWS는 4시간 안에 만든 보고서를 재사용하므로 나중에 다시 점검한다 |
-| `여러 계정의 … 있습니다` | `--account-id`로 계정을 지정한다 |
+| `점검 대상이 여럿입니다` | `--target aws-<계정 ID>`(또는 `--account-id`)로 대상을 지정한다 |
+| `판정 결과의 공급자(…)가 이 명령의 공급자(…)와 다릅니다` | 판정 결과와 같은 공급자의 명령(`kompass <공급자> investigate` 등)을 쓴다 |
 | `스냅샷 파일이 기록과 다릅니다` | 판정 뒤 스냅샷이 손상되거나 수정되었다. 다시 수집한다 |
 | `원문 색인이 없습니다` | [2.4](#24-llm-기능-준비-선택)의 색인 생성을 실행한다 |
 | `Claude API 키가 없습니다` | `ANTHROPIC_API_KEY`를 설정한다 |
@@ -698,7 +701,8 @@ reports/
 | `--profile` | collect, scan, investigate, mcp | AWS CLI 프로필 |
 | `--region` | collect, scan, investigate, mcp | 기본 호출 리전. 없으면 프로필의 리전 |
 | `--regions` | collect, scan | 리전 리소스를 점검할 리전. 쉼표 구분 또는 여러 번 지정. 없으면 활성 리전 전체 |
-| `--account-id` | 전체 | 점검 대상 계정 ID. AWS에 접속하는 명령은 실제 계정이 다르면 중단하고, 그 밖의 명령은 최근 결과를 고를 계정으로 쓴다 |
+| `--account-id` | 전체 | 점검 대상 계정 ID. AWS에 접속하는 명령(`aws …`)은 실제 계정이 다르면 중단하고, 그 밖의 명령은 최근 결과를 고를 계정으로 쓴다 (`--target aws-<계정 ID>`와 같음) |
+| `--target` | evaluate, report, evidence, explain, review-evidence | 최근 결과를 고를 점검 대상 `<공급자>-<대상 ID>` (예: `aws-123456789012`). 저장 위치에 여러 대상의 결과가 있을 때 쓴다. `--account-id`와 함께 쓸 수 없다 |
 | `--store` | 전체 | 결과 저장 위치 ([12장](#12-결과물-구조)) |
 | `--config` | evaluate, scan, explain, investigate, review-evidence | 기준값·LLM 설정 파일. 없으면 현재 폴더의 `kompass.yaml` |
 | `--findings` | report, evidence, explain, investigate, review-evidence, mcp | 판정 결과 파일. 없으면 가장 최근 것 |
@@ -718,11 +722,11 @@ reports/
 | `report` | `--open` | 만든 HTML 보고서를 기본 브라우저로 엶 (`--format html`과 함께) |
 | `explain` | `--no-assessment` | 종합 위험 평가를 하지 않음 |
 | `explain` | `--assessment-only` | 저장된 룰별 해설을 두고 종합 위험 평가만 다시 만듦 |
-| `investigate` | `--max-calls` | 룰 하나의 도구 호출 상한 (기본 15) |
-| `investigate` | `--max-tokens` | 룰 하나의 토큰 상한 (기본 200,000, 최소 10,000) |
+| `aws investigate` | `--max-calls` | 룰 하나의 도구 호출 상한 (기본 15) |
+| `aws investigate` | `--max-tokens` | 룰 하나의 토큰 상한 (기본 200,000, 최소 10,000) |
 | `review-evidence` | `--dir` | 증적 폴더 (필수) |
 | `review-evidence` | `--terms` | 마스킹 사전 파일 |
-| `mcp` | `--max-calls` | 세션 하나의 AWS 조사 도구 호출 상한 (기본 50) |
+| `aws mcp` | `--max-calls` | 세션 하나의 AWS 조사 도구 호출 상한 (기본 50) |
 
 전체 옵션은 `uv run kompass <명령> --help`로도 볼 수 있다.
 

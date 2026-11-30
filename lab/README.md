@@ -56,7 +56,7 @@ aws configure --profile kompass-lab-audit   # 발급한 키, 리전 ap-northeast
 
 ```bash
 # 점검과 보고서
-uv run kompass scan --profile kompass-lab-audit --regions ap-northeast-2 --report md --report xlsx
+uv run kompass aws scan --profile kompass-lab-audit --regions ap-northeast-2 --report md --report xlsx
 
 # 기대 결과표와 대조 (다른 프로필 이름을 쓰면 KOMPASS_LAB_PROFILE로 지정)
 uv run pytest -m lab

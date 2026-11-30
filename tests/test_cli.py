@@ -73,7 +73,7 @@ def _open_ssh_group() -> None:
 
 def _scan_args(store: Path, *extra: str) -> list[str]:
     return [
-        "scan",
+        "aws", "scan",
         "--profile", "audit",
         "--regions", REGION,
         "--service", "ec2",
@@ -130,7 +130,7 @@ def test_fail_on_fail_exits_one(aws: None, store: Path) -> None:
 def test_regions_accept_commas(aws: None, store: Path) -> None:
     result = runner.invoke(
         app,
-        ["collect", "--profile", "audit", "--regions", f"{REGION},us-east-1",
+        ["aws", "collect", "--profile", "audit", "--regions", f"{REGION},us-east-1",
          "--service", "ec2", "--store", str(store)],
     )  # fmt: skip
     assert result.exit_code == 0, result.output
@@ -149,7 +149,7 @@ def test_custom_output_path(aws: None, store: Path, tmp_path: Path) -> None:
 
 def test_evaluate_latest_scan(aws: None, store: Path) -> None:
     collected = runner.invoke(
-        app, ["collect", "--profile", "audit", "--regions", REGION, "--service", "ec2",
+        app, ["aws", "collect", "--profile", "audit", "--regions", REGION, "--service", "ec2",
               "--store", str(store)],
     )  # fmt: skip
     assert collected.exit_code == 0, collected.output
@@ -174,7 +174,7 @@ def test_evaluate_uses_config_file(aws: None, store: Path, tmp_path: Path) -> No
 
 
 def test_unknown_profile_is_session_error(aws: None, store: Path) -> None:
-    result = runner.invoke(app, ["collect", "--profile", "nope", "--store", str(store)])
+    result = runner.invoke(app, ["aws", "collect", "--profile", "nope", "--store", str(store)])
     assert result.exit_code == EXIT_SESSION
     assert "nope" in result.output
 
@@ -185,7 +185,7 @@ def test_unparsable_aws_config_is_session_error(
     # 트레이스백이 아니라 안내 메시지와 세션 오류 코드로 끝나야 한다
     config = isolated_aws_env.config
     config.write_text("@'\n" + config.read_text(encoding="utf-8"), encoding="utf-8")
-    result = runner.invoke(app, ["collect", "--profile", "audit", "--store", str(store)])
+    result = runner.invoke(app, ["aws", "collect", "--profile", "audit", "--store", str(store)])
     assert result.exit_code == EXIT_SESSION
     assert "AWS 설정 파일을 읽을 수 없습니다" in result.output
 
@@ -193,7 +193,16 @@ def test_unparsable_aws_config_is_session_error(
 def test_account_mismatch_is_session_error(aws: None, store: Path) -> None:
     result = runner.invoke(
         app,
-        ["collect", "--profile", "audit", "--account-id", "999999999999", "--store", str(store)],
+        [
+            "aws",
+            "collect",
+            "--profile",
+            "audit",
+            "--account-id",
+            "999999999999",
+            "--store",
+            str(store),
+        ],
     )
     assert result.exit_code == EXIT_SESSION
 
@@ -209,7 +218,7 @@ def test_bad_config_stops_before_aws(store: Path, tmp_path: Path) -> None:
 
 def test_unknown_service_is_usage_error(aws: None, store: Path) -> None:
     result = runner.invoke(
-        app, ["collect", "--profile", "audit", "--service", "kms", "--store", str(store)]
+        app, ["aws", "collect", "--profile", "audit", "--service", "kms", "--store", str(store)]
     )
     assert result.exit_code == EXIT_USAGE
 
@@ -491,7 +500,7 @@ def test_investigate_dry_run_calls_nothing(
     aws: None, store: Path, fake_agent: ScriptedAgent
 ) -> None:
     _scanned(store)
-    result = runner.invoke(app, ["investigate", "--store", str(store), "--dry-run"])
+    result = runner.invoke(app, ["aws", "investigate", "--store", str(store), "--dry-run"])
     assert result.exit_code == 0, result.output
     assert "조사 대상: 룰" in result.output and "SG-001" not in result.output
     assert fake_agent.tasks == []
@@ -502,7 +511,17 @@ def test_investigate_writes_file_and_reports(
     aws: None, store: Path, fake_agent: ScriptedAgent
 ) -> None:
     _scanned(store)
-    args = ["investigate", "--store", str(store), "--profile", "audit", "--yes", "--report", "md"]
+    args = [
+        "aws",
+        "investigate",
+        "--store",
+        str(store),
+        "--profile",
+        "audit",
+        "--yes",
+        "--report",
+        "md",
+    ]
     result = runner.invoke(app, args)
     assert result.exit_code == 0, result.output
     assert "조사 SG-001" in result.output and "근거 검증됨 1" in result.output
@@ -519,7 +538,7 @@ def test_investigate_asks_before_spending(
     aws: None, store: Path, fake_agent: ScriptedAgent
 ) -> None:
     _scanned(store)
-    result = runner.invoke(app, ["investigate", "--store", str(store)], input="n\n")
+    result = runner.invoke(app, ["aws", "investigate", "--store", str(store)], input="n\n")
     assert result.exit_code == 0
     assert "취소했습니다" in result.output and fake_agent.tasks == []
 
@@ -530,7 +549,7 @@ def test_investigate_all_failed_exit_code(
     _scanned(store)
     agent = ScriptedAgent(lambda payload, tools: None)
     monkeypatch.setattr("kompass.cli.make_agent_provider", lambda settings: agent)
-    args = ["investigate", "--store", str(store), "--profile", "audit", "--yes"]
+    args = ["aws", "investigate", "--store", str(store), "--profile", "audit", "--yes"]
     result = runner.invoke(app, args)
     assert result.exit_code == EXIT_LLM
     assert "조사 실패" in result.output
@@ -541,7 +560,7 @@ def test_investigate_rejects_other_account(
 ) -> None:
     _scanned(store)
     monkeypatch.setenv("MOTO_ACCOUNT_ID", "999999999999")  # 판정 때와 다른 계정의 자격증명
-    args = ["investigate", "--store", str(store), "--profile", "audit", "--yes"]
+    args = ["aws", "investigate", "--store", str(store), "--profile", "audit", "--yes"]
     result = runner.invoke(app, args)
     assert result.exit_code == EXIT_SESSION
     assert fake_agent.tasks == []
@@ -624,7 +643,7 @@ def test_mcp_serves_session_without_stdout_noise(
     _scanned(store)
     served: list[Any] = []
     monkeypatch.setattr("kompass.cli.serve_stdio", served.append)
-    result = runner.invoke(app, ["mcp", "--store", str(store), "--profile", "audit"])
+    result = runner.invoke(app, ["aws", "mcp", "--store", str(store), "--profile", "audit"])
     assert result.exit_code == 0, result.output
     assert result.stdout == ""  # 표준 출력은 MCP 통신 전용이다
     assert "MCP 서버: 계정 123456789012" in result.stderr
@@ -637,7 +656,7 @@ def test_mcp_rejects_other_account(aws: None, store: Path, monkeypatch: pytest.M
     served: list[Any] = []
     monkeypatch.setattr("kompass.cli.serve_stdio", served.append)
     monkeypatch.setenv("MOTO_ACCOUNT_ID", "999999999999")
-    result = runner.invoke(app, ["mcp", "--store", str(store), "--profile", "audit"])
+    result = runner.invoke(app, ["aws", "mcp", "--store", str(store), "--profile", "audit"])
     assert result.exit_code == EXIT_SESSION and served == []
     assert result.stdout == ""
 
@@ -789,3 +808,98 @@ def test_review_evidence_report_includes_review_section(
     assert runner.invoke(app, ["report", "--store", str(store), "--format", "md"]).exit_code == 0
     [md] = (store / "aws-123456789012").glob("*.md")
     assert "## 증적 검토 (참고)" in md.read_text(encoding="utf-8")
+
+
+# --- 공급자 하위 명령·예전 명령 별칭·점검 대상 (ADR-057) ---
+
+
+def test_help_groups_provider_commands_and_aliases() -> None:
+    result = runner.invoke(app, ["--help"])
+    assert result.exit_code == 0
+    assert "aws" in result.output and "예전 명령 (별칭)" in result.output
+    sub = runner.invoke(app, ["aws", "--help"])
+    for command in ("collect", "scan", "investigate", "mcp"):
+        assert command in sub.output
+
+
+def _rows(store: Path) -> set[tuple[str, str, str]]:
+    [path] = (store / "findings" / "aws" / "123456789012").glob("*.findings.json")
+    data = json.loads(path.read_text(encoding="utf-8"))
+    return {(f["rule_id"], f["status"], f["resource"]) for f in data["findings"]}
+
+
+def test_old_top_level_scan_is_an_alias_with_same_result(aws: None, tmp_path: Path) -> None:
+    _open_ssh_group()
+    new, old = tmp_path / "new", tmp_path / "old"
+    assert runner.invoke(app, _scan_args(new)).exit_code == 0
+    result = runner.invoke(app, _scan_args(old)[1:])  # "aws" 없이 예전 명령으로
+    assert result.exit_code == 0, result.output
+    assert "다음부터는 `kompass aws scan`을 사용해 주십시오" in result.output
+    assert _rows(old) == _rows(new)
+
+
+def _scanned_twice(store: Path) -> None:
+    """같은 점검 결과를 다른 계정(가짜 대상) 아래에도 두어 대상이 둘인 저장소를 만든다."""
+    import shutil
+
+    _scanned(store)
+    for kind in ("findings", "snapshots"):
+        source = store / kind / "aws" / "123456789012"
+        shutil.copytree(source, store / kind / "aws" / "210987654321")
+
+
+def test_report_requires_target_when_several(aws: None, store: Path) -> None:
+    _scanned_twice(store)
+    result = runner.invoke(app, ["report", "--store", str(store)])
+    assert result.exit_code == EXIT_USAGE
+    assert "aws-123456789012, aws-210987654321" in result.output
+    for args in (["--target", "aws-123456789012"], ["--account-id", "123456789012"]):
+        chosen = runner.invoke(app, ["report", "--store", str(store), "--format", "json", *args])
+        assert chosen.exit_code == 0, chosen.output
+        assert "findings" in chosen.output and "123456789012" in chosen.output
+
+
+@pytest.mark.parametrize(
+    ("args", "message"),
+    [
+        (["--target", "aws-1", "--account-id", "123456789012"], "함께 쓸 수 없습니다"),
+        (["--target", "123456789012"], "<공급자>-<대상 ID>"),
+    ],
+)
+def test_bad_target_options_are_usage_errors(store: Path, args: list[str], message: str) -> None:
+    result = runner.invoke(app, ["report", "--store", str(store), *args])
+    assert result.exit_code == EXIT_USAGE
+    assert message in result.output
+
+
+def _as_other_provider(store: Path) -> tuple[Path, Path]:
+    """점검·판정 결과를 다른 공급자(azure)의 것으로 바꿔 둔다. 스냅샷 해시는 그대로다."""
+    [scan_dir] = (store / "snapshots" / "aws" / "123456789012").iterdir()
+    target = store / "snapshots" / "azure" / "sub-1" / scan_dir.name
+    target.parent.mkdir(parents=True)
+    scan_dir.rename(target)
+    manifest = json.loads((target / "scan.json").read_text(encoding="utf-8"))
+    manifest.update(provider="azure", scope_id="sub-1")
+    (target / "scan.json").write_text(json.dumps(manifest), encoding="utf-8")
+    [findings] = (store / "findings" / "aws" / "123456789012").glob("*.findings.json")
+    data = json.loads(findings.read_text(encoding="utf-8"))
+    data.update(provider="azure", scope_id="sub-1")
+    moved = store / "findings" / "azure" / "sub-1" / findings.name
+    moved.parent.mkdir(parents=True)
+    moved.write_text(json.dumps(data), encoding="utf-8")
+    findings.unlink()
+    return target, moved
+
+
+def test_aws_commands_refuse_other_provider_results(aws: None, store: Path) -> None:
+    _scanned(store)
+    scan_dir, findings = _as_other_provider(store)
+    for command in ("investigate", "mcp"):
+        args = ["aws", command, "--store", str(store), "--findings", str(findings)]
+        result = runner.invoke(app, [*args, "--dry-run"] if command == "investigate" else args)
+        assert result.exit_code == EXIT_USAGE, result.output
+        assert f"kompass azure {command}" in result.output
+    # 이 버전이 모르는 공급자의 점검은 판정하지 않는다
+    result = runner.invoke(app, ["evaluate", "--store", str(store), "--scan", str(scan_dir)])
+    assert result.exit_code == EXIT_SNAPSHOT
+    assert "지원하지 않는 공급자" in result.output

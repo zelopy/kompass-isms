@@ -237,6 +237,14 @@ class Rule(Protocol):
 - `format_version`을 기록하고, 모르는 버전은 불러오지 않는다. 지금은 버전 2다 (ADR-057). 버전 1(AWS 전용: `account_id`, `partition`, `caller_arn`, `home_region`, `regions`, `excluded_regions`)은 기한 없이 읽으며, 불러올 때 `provider="aws"`, `scope_id`, `provider_details.partition`, `principal`, `home_location`, `locations`, `excluded_locations`로 바꾼다. 버전 2 파일에 예전 필드가 섞이면 바꾸지 않고 검증 오류로 드러낸다.
 - 오래된 스냅샷은 자동으로 지우지 않는다.
 
+## CLI 구조
+
+- 클라우드에 접속하는 명령은 공급자 하위 명령이다: `kompass aws collect|scan|investigate|mcp` (ADR-057). 공급자 패키지가 인증·대상 옵션과 세션 열기를 정의하고(`providers/aws/cli.py`), 그 뒤의 흐름은 공용이다.
+- 저장 파일만 읽는 명령(`evaluate`, `report`, `evidence`, `explain`, `review-evidence`)은 최상위에 두고, 공급자는 저장 파일(`scan.json`)에서 정한다. 이 버전이 모르는 공급자의 점검은 판정하지 않는다.
+- 예전 최상위 명령(`kompass scan` 등)은 `kompass aws …`의 별칭이다. 안내만 표준 오류로 출력하고 결과는 같다.
+- 저장 위치에 대상이 여럿이면 `--target <공급자>-<대상 ID>`로 고른다. `--account-id`는 AWS 대상의 별칭이다.
+- `aws investigate`·`aws mcp`는 판정 결과의 공급자가 AWS가 아니면 시작하지 않는다.
+
 ## 점검 세션
 
 `providers/aws/session.py`의 `open_scan()`이 한 번의 점검 실행에 쓸 `ScanContext`를 만든다 (ADR-021).
@@ -328,7 +336,7 @@ LLM 응답 스키마에는 `status` 필드를 두지 않는다.
 
 ## Agent (추가 조사)
 
-`kompass investigate`가 취약·검토 필요 finding을 룰 단위로 추가 조사한다 (ADR-035).
+`kompass aws investigate`가 취약·검토 필요 finding을 룰 단위로 추가 조사한다 (ADR-035).
 
 - 루프는 Anthropic SDK의 도구 러너로 만들고 공급자 인터페이스(`agent/llm.py`) 뒤에 둔다. 테스트는 가짜 공급자를 쓴다.
 - 도구는 목적별 읽기 도구 12개(`providers/aws/tools.py`)뿐이다. 범용 "아무 읽기 API" 도구는 두지 않는다. 판정 결과와 같은 계정·리전 범위의 가드 세션으로만 호출하며, 다른 계정이면 세션 오류로 중단한다. 가드 허용 목록의 조사용 예외는 `cloudtrail:LookupEvents`, `iam:SimulatePrincipalPolicy` 두 개다 (ADR-036).
@@ -341,7 +349,7 @@ LLM 응답 스키마에는 `status` 필드를 두지 않는다.
 
 ## MCP 서버
 
-`kompass mcp`가 판정 결과와 조사 도구를 stdio MCP 서버로 노출한다 (ADR-038).
+`kompass aws mcp`가 판정 결과와 조사 도구를 stdio MCP 서버로 노출한다 (ADR-038).
 
 - 도구는 판정 결과 조회(`kompass_findings`)와 Agent의 조사 도구 12개다. 모두 읽기 전용이며 판정을 바꾸는 도구는 없다.
 - MCP 클라이언트 뒤에도 LLM이 있으므로 Agent와 같은 마스킹 다리를 쓴다. 연결 하나가 마스커 하나를 공유해 세션 내내 같은 리소스는 같은 자리표시자로 보인다. 지어낸 자리표시자는 거부하고, 가리지 못한 식별자가 남으면 결과 대신 차단 사실만 보낸다.

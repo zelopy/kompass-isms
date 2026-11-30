@@ -230,7 +230,8 @@ class SnapshotStore:
         if len(targets) > 1:
             names = ", ".join(t.name for t in targets)
             raise ValueError(
-                f"점검 대상이 여럿입니다 ({names}). --account-id로 계정을 지정해 주십시오"
+                f"점검 대상이 여럿입니다 ({names}). --target으로 대상을 지정해 주십시오 "
+                "(AWS는 --account-id로 계정을 지정해도 됩니다)"
             )
         return targets[0] if targets else None
 
@@ -276,6 +277,16 @@ def load_scan(path: Path) -> tuple[ScanManifest, dict[str, Snapshot]]:
             )
         snapshots[service] = Snapshot.model_validate_json(content.decode("utf-8"))
     return manifest, snapshots
+
+
+def read_manifest(path: Path) -> ScanManifest:
+    """점검 폴더의 `scan.json`만 읽는다 (스냅샷 해시는 대조하지 않는다).
+
+    완료되지 않은 점검이면 IncompleteScanError.
+    """
+    if not (path / MANIFEST_NAME).is_file():
+        raise IncompleteScanError(f"완료되지 않은 점검 폴더: {path}")
+    return _read_manifest(path)
 
 
 def _read_manifest(path: Path) -> ScanManifest:
