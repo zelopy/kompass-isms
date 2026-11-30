@@ -160,8 +160,8 @@
   - [x] CT-002: 추적 버킷이 없으면(`NoSuchBucket`) FAIL, 추적·로깅 상태 증적, ERROR 메시지에 오류 코드 (ADR-056)
 - [ ] 클라우드 공급자별 구조 전환 (ADR-057). 2~6은 AWS 동작을 바꾸지 않음
   - [x] 결합 지점 검토와 구조 결정 (2026-11-30, ADR-057)
-  - [ ] CLAUDE.md 갱신: 원칙 2 허용 API 문구, 룰 경로 예시 (사용자 확인)
-  - [ ] 이동만 하는 커밋: AWS 코드 → `providers/aws/`, 공용 코드 → `core/`·`standards/`, import 경로만 수정 (커밋 전 diff 확인)
+  - [x] CLAUDE.md 갱신: 원칙 2·5 공급자 일반화, 공급자 경계 규칙 (2026-11-30, 사용자 확인)
+  - [ ] 이동만 하는 커밋: AWS 코드 → `providers/aws/`, 공용 코드 → `core/`·`standards/`, import 경로만 수정 (커밋 전 diff 확인). CLAUDE.md의 파일 경로(룰·가드·마스킹·모델)도 이 커밋에서 고침
   - [ ] 경계 정리: import 방향 규칙 테스트, `Provider` 프로토콜·레지스트리, 점검한 공급자의 룰만 실행
   - [ ] 스키마 v2(`provider`·`scope_id`)와 v1 읽기 호환, 저장 경로 `reports/<provider>-<scope_id>/`
   - [ ] 공급자별 커버리지(`coverage.yaml`)·룰 매핑·증적 요청 분리, COVERAGE.md 공급자별 표
