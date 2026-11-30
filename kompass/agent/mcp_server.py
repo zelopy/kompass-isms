@@ -4,7 +4,7 @@ MCP 클라이언트(Claude Code, Claude Desktop 등) 뒤에는 LLM이 있으므�
 마스킹 다리(`InvestigationToolbox`)를 쓴다 (원칙 5). 세션 하나가 마스커 하나를 공유하므로
 같은 리소스는 세션 내내 같은 자리표시자로 보인다.
 
-- 도구: `kompass_findings`(판정 결과 조회, 마스킹) + 조사 도구 12개 (`agent/tools.py`)
+- 도구: `kompass_findings`(판정 결과 조회, 마스킹) + 조사 도구 12개 (`providers/aws/tools.py`)
 - AWS 호출은 판정 결과와 같은 계정의 읽기 전용 점검 세션으로만 한다 (원칙 2).
 - 판정은 바꾸지 않는다. 판정 결과를 바꾸는 도구는 없다 (원칙 1).
 - 호출마다 원래 입력값과 마스킹한 결과를 로그 파일(JSON Lines)에 남긴다. 실제 계정 데이터이므로
@@ -25,12 +25,12 @@ from mcp.server.lowlevel import Server
 from mcp.server.stdio import stdio_server
 
 from kompass.agent.toolbox import InvestigationToolbox
-from kompass.agent.tools import TOOLS, ToolContext
+from kompass.core.masking import Masker, MaskingError
+from kompass.core.models import AgentToolCall, AuditReport, Finding, Status
+from kompass.core.rules.base import ACCOUNT_RESOURCE
 from kompass.interpreter.explainer import report_names
-from kompass.interpreter.masking import Masker, MaskingError
-from kompass.models import AgentToolCall, AuditReport, Finding, Status
-from kompass.rules.base import ACCOUNT_RESOURCE
-from kompass.rules.registry import RULES
+from kompass.providers.aws.rules.registry import RULES
+from kompass.providers.aws.tools import TOOLS, ToolContext
 
 SERVER_NAME = "kompass"
 DEFAULT_MCP_MAX_CALLS = 50  # 세션 하나의 AWS 조사 도구 호출 상한

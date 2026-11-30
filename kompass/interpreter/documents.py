@@ -15,7 +15,7 @@ from collections.abc import Iterable, Iterator
 from io import BytesIO
 from pathlib import Path
 
-from kompass.models import EvidenceFile, EvidenceFileKind, EvidenceSubmission
+from kompass.core.models import EvidenceFile, EvidenceFileKind, EvidenceSubmission
 
 MAX_FILE_BYTES = 20 * 1024 * 1024
 TEXT_SUFFIXES = frozenset({".txt", ".md", ".csv", ".json"})

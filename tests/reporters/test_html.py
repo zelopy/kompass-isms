@@ -6,7 +6,7 @@ import json
 import re
 from importlib.resources import files
 
-from kompass.models import Status
+from kompass.core.models import Status
 from kompass.reporters._format import DISCLAIMER
 from kompass.reporters.html_reporter import extract_payload, render_html
 from kompass.reporters.json_reporter import render_json

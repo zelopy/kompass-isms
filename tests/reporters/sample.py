@@ -2,9 +2,7 @@
 
 from datetime import UTC, datetime
 
-from kompass.mappings.data import load_mappings
-from kompass.mappings.mapper import build_report
-from kompass.models import (
+from kompass.core.models import (
     ActionStep,
     AgentToolCall,
     AuditReport,
@@ -38,6 +36,8 @@ from kompass.models import (
     Status,
     TokenUsage,
 )
+from kompass.standards.data import load_mappings
+from kompass.standards.mapper import build_report
 
 T0 = datetime(2026, 10, 13, 23, 7, 54, tzinfo=UTC)  # KST 2026-10-14 08:07:54
 ACCOUNT = "123456789012"

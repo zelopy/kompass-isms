@@ -5,16 +5,7 @@ from typing import Any
 
 import pytest
 
-from kompass.interpreter.evidence_reviewer import (
-    estimate_review,
-    render_preview,
-    review_submission,
-    select_requests,
-)
-from kompass.interpreter.llm import LLMError
-from kompass.interpreter.sources import SourceLookup
-from kompass.mappings.data import load_mappings
-from kompass.models import (
+from kompass.core.models import (
     EvidenceFact,
     EvidenceFile,
     EvidenceFileKind,
@@ -25,6 +16,15 @@ from kompass.models import (
     SourceIndex,
     Status,
 )
+from kompass.interpreter.evidence_reviewer import (
+    estimate_review,
+    render_preview,
+    review_submission,
+    select_requests,
+)
+from kompass.interpreter.llm import LLMError
+from kompass.interpreter.sources import SourceLookup
+from kompass.standards.data import load_mappings
 from tests.interpreter.fakes import ReviewProvider, payload_of, quote_first_line
 from tests.reporters.sample import ACCOUNT, finding, sample_report
 

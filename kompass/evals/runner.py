@@ -19,13 +19,13 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
+from kompass.core.models import EvalCase, Golden
 from kompass.evals.cases import case_report
 from kompass.evals.grader import METRICS, CaseOutcome, grade
 from kompass.evals.providers import RecordingProvider, ReplayProvider
 from kompass.interpreter.explainer import SYSTEM_PROMPT, explain_report
 from kompass.interpreter.llm import LLMProvider, Usage, estimate_cost
 from kompass.interpreter.sources import SourceLookup
-from kompass.models import EvalCase, Golden
 
 METRIC_LABELS = {
     "verified": "검증 통과",

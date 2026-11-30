@@ -8,8 +8,8 @@ import json
 from datetime import datetime, timedelta, timezone
 from typing import Any
 
-from kompass.models import AuditReport, ItemOutcome, Status
-from kompass.rules.registry import RULES
+from kompass.core.models import AuditReport, ItemOutcome, Status
+from kompass.providers.aws.rules.registry import RULES
 
 KST = timezone(timedelta(hours=9), "KST")
 

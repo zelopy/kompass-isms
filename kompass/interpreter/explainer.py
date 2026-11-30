@@ -21,12 +21,8 @@ from datetime import UTC, datetime
 from importlib.resources import files
 from typing import Any
 
-from kompass.interpreter.assessor import SYSTEM_PROMPT as ASSESS_SYSTEM_PROMPT
-from kompass.interpreter.assessor import assess_report, prepare_assessment
-from kompass.interpreter.llm import LLMError, LLMProvider, Usage, estimate_cost
-from kompass.interpreter.masking import Masker, MaskingError
-from kompass.interpreter.sources import SourceLookup, SourceScheme
-from kompass.models import (
+from kompass.core.masking import Masker, MaskingError
+from kompass.core.models import (
     NEEDS_ACTION,
     AuditReport,
     ExplanationFailure,
@@ -38,8 +34,12 @@ from kompass.models import (
     RuleExplanationDraft,
     TokenUsage,
 )
-from kompass.rules.base import ACCOUNT_RESOURCE
-from kompass.rules.registry import RULES
+from kompass.core.rules.base import ACCOUNT_RESOURCE
+from kompass.interpreter.assessor import SYSTEM_PROMPT as ASSESS_SYSTEM_PROMPT
+from kompass.interpreter.assessor import assess_report, prepare_assessment
+from kompass.interpreter.llm import LLMError, LLMProvider, Usage, estimate_cost
+from kompass.interpreter.sources import SourceLookup, SourceScheme
+from kompass.providers.aws.rules.registry import RULES
 
 MAX_FINDINGS_PER_REQUEST = 30  # 이보다 많으면 앞의 것만 보내고 나머지 건수를 알린다
 MAX_ATTEMPTS = 2

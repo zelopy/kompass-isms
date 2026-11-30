@@ -21,11 +21,8 @@ from typing import Any
 
 from kompass.agent.llm import AgentProvider
 from kompass.agent.toolbox import DEFAULT_MAX_CALLS, InvestigationToolbox
-from kompass.agent.tools import ToolContext
-from kompass.interpreter.explainer import RuleGroup, report_names, select_groups
-from kompass.interpreter.llm import LLMError, Usage, estimate_cost
-from kompass.interpreter.masking import Masker, MaskingError
-from kompass.models import (
+from kompass.core.masking import Masker, MaskingError
+from kompass.core.models import (
     AuditReport,
     Finding,
     Investigation,
@@ -35,8 +32,11 @@ from kompass.models import (
     Status,
     TokenUsage,
 )
-from kompass.rules.base import ACCOUNT_RESOURCE
-from kompass.rules.registry import RULES
+from kompass.core.rules.base import ACCOUNT_RESOURCE
+from kompass.interpreter.explainer import RuleGroup, report_names, select_groups
+from kompass.interpreter.llm import LLMError, Usage, estimate_cost
+from kompass.providers.aws.rules.registry import RULES
+from kompass.providers.aws.tools import ToolContext
 
 SYSTEM_PROMPT = (
     files("kompass.agent").joinpath("investigate_system.txt").read_text(encoding="utf-8").strip()

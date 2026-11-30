@@ -11,9 +11,9 @@ from collections.abc import Iterable, Sequence
 from datetime import UTC, datetime
 from pathlib import Path
 
-from kompass.mappings.data import load_mappings
-from kompass.mappings.mapper import build_report
-from kompass.models import NEEDS_ACTION, AuditReport, EvalCase, EvaluationReport, ScanManifest
+from kompass.core.models import NEEDS_ACTION, AuditReport, EvalCase, EvaluationReport, ScanManifest
+from kompass.standards.data import load_mappings
+from kompass.standards.mapper import build_report
 
 EVAL_ACCOUNT = "123456789012"  # 평가 케이스의 가짜 계정 ID
 EVAL_TIME = datetime(2026, 10, 13, 12, 0, tzinfo=UTC)

@@ -13,6 +13,8 @@ import sys
 from datetime import UTC, datetime
 from pathlib import Path
 
+from kompass.core.models import SourceDocument, SourceIndex
+from kompass.core.snapshots import project_root
 from kompass.interpreter.sources import (
     Page,
     SourceIndexError,
@@ -20,9 +22,7 @@ from kompass.interpreter.sources import (
     split_isms_p,
     split_kisa,
 )
-from kompass.mappings.data import load_mappings
-from kompass.models import SourceDocument, SourceIndex
-from kompass.snapshots import project_root
+from kompass.standards.data import load_mappings
 
 # knowledge/SOURCES.md와 같아야 한다
 KISA_FILE = "kisa/주요정보통신기반시설 기술적 취약점 분석·평가 방법 상세가이드.pdf"

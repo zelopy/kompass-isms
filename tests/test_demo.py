@@ -3,8 +3,8 @@
 import re
 from pathlib import Path
 
+from kompass.core.models import Status
 from kompass.demo import DEMO_ACCOUNT, DEMO_PATH, demo_report
-from kompass.models import Status
 from kompass.reporters.html_reporter import extract_payload, render_html
 
 ROOT = Path(__file__).resolve().parents[1]

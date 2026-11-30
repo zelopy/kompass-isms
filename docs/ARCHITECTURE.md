@@ -20,40 +20,46 @@ LLM(Interpreter)은 파이프라인 맨 뒤에서 이미 확정된 finding을 �
 kompass-isms/
 ├── kompass/
 │   ├── cli.py
-│   ├── models.py            # 공용 pydantic 모델
-│   ├── aws/
-│   │   ├── session.py       # 세션, 리전
-│   │   └── guard.py         # 읽기 전용 가드
-│   ├── collectors/          # 서비스마다 하나 (아래는 수집 대상)
-│   │   ├── base.py
-│   │   ├── iam.py
-│   │   ├── s3.py
-│   │   ├── ec2.py           # 보안그룹, VPC·서브넷·라우팅 테이블·ENI, 흐름 로그
-│   │   ├── cloudtrail.py    # 추적, 추적 버킷 수명주기
-│   │   ├── logs.py          # CloudWatch Logs 로그 그룹 (ADR-043)
-│   │   ├── rds.py           # DB 인스턴스·클러스터·파라미터·스냅샷 (ADR-039)
-│   │   ├── elb.py           # ALB·NLB·Classic 리스너·보안 정책 (ADR-052)
-│   │   ├── guardduty.py     # 탐지기, GuardDuty 알림 규칙 (ADR-041)
-│   │   └── backup.py        # AWS Backup 계획·선택·보호 리소스 (ADR-054)
-│   ├── rules/
-│   │   ├── base.py
-│   │   ├── registry.py
-│   │   └── <서비스>/         # collector와 같은 이름, 룰 하나 = 파일 하나
-│   ├── mappings/
+│   ├── config.py            # 판정 기준값(kompass.yaml)·LLM 설정
+│   ├── pipeline.py          # 수집 → 저장 → 판정 → 결과 파일 (공급자를 고르는 곳)
+│   ├── core/                # 공급자를 모르는 공용 코드 (ADR-057)
+│   │   ├── models.py        # 공용 pydantic 모델
+│   │   ├── rules/base.py    # BaseRule, 수집 오류 조회, 날짜 파싱
+│   │   ├── snapshots.py     # 점검 폴더 저장·불러오기·해시 대조
+│   │   └── masking.py       # LLM 전송 전 마스킹·전송 직전 검사
+│   ├── providers/           # 클라우드 공급자별 구현. 공급자끼리 서로 import하지 않는다 (ADR-057)
+│   │   └── aws/
+│   │       ├── session.py   # 세션, 리전
+│   │       ├── guard.py     # 읽기 전용 가드
+│   │       ├── tools.py     # 목적별 읽기 전용 조사 도구 (가드가 걸린 점검 세션만 사용)
+│   │       ├── collectors/  # 서비스마다 하나 (아래는 수집 대상)
+│   │       │   ├── base.py
+│   │       │   ├── iam.py
+│   │       │   ├── s3.py
+│   │       │   ├── ec2.py         # 보안그룹, VPC·서브넷·라우팅 테이블·ENI, 흐름 로그
+│   │       │   ├── cloudtrail.py  # 추적, 추적 버킷 수명주기
+│   │       │   ├── logs.py        # CloudWatch Logs 로그 그룹 (ADR-043)
+│   │       │   ├── rds.py         # DB 인스턴스·클러스터·파라미터·스냅샷 (ADR-039)
+│   │       │   ├── elb.py         # ALB·NLB·Classic 리스너·보안 정책 (ADR-052)
+│   │       │   ├── guardduty.py   # 탐지기, GuardDuty 알림 규칙 (ADR-041)
+│   │       │   └── backup.py      # AWS Backup 계획·선택·보호 리소스 (ADR-054)
+│   │       └── rules/
+│   │           ├── registry.py    # 룰 목록과 실행기
+│   │           └── <서비스>/       # collector와 같은 이름, 룰 하나 = 파일 하나
+│   ├── standards/           # 기준 데이터와 매핑 (공급자 공통)
 │   │   ├── kisa_items.yaml  # KISA 항목 속성 (중요도, 분류, ISMS-P 후보)
 │   │   ├── rules.yaml       # 룰 → KISA 항목, 룰별 ISMS-P 후보
 │   │   ├── isms_p_controls.yaml  # 별표 7 통제항목 101개
 │   │   ├── evidence_requests.yaml  # KISA 항목별 담당자 증적 요청 (ADR-037)
 │   │   ├── data.py          # 매핑 데이터 읽기·검증
 │   │   └── mapper.py
-│   ├── interpreter/         # LLM 해설·종합 평가·증적 검토, 마스킹
+│   ├── interpreter/         # LLM 해설·종합 평가·증적 검토
 │   │   ├── llm.py           # 공급자 인터페이스, Claude 구현체 (ADR-030)
 │   │   ├── explainer.py     # 룰별 해설·인용 검증 (explain_system.txt: 시스템 프롬프트)
 │   │   ├── assessor.py      # 종합 위험 평가 (assess_system.txt, ADR-034)
 │   │   ├── sources.py       # 원문 색인 조회·인용 검증 (ADR-029)
 │   │   ├── documents.py     # 제출된 증적 문서 읽기·텍스트 추출 (ADR-049)
-│   │   ├── evidence_reviewer.py  # 요청별 증적 검토·발췌 대조 검증 (evidence_review_system.txt)
-│   │   └── masking.py
+│   │   └── evidence_reviewer.py  # 요청별 증적 검토·발췌 대조 검증 (evidence_review_system.txt)
 │   ├── reporters/
 │   │   ├── json_reporter.py
 │   │   ├── markdown_reporter.py
@@ -61,8 +67,7 @@ kompass-isms/
 │   │   ├── html_reporter.py # 파일 하나짜리 HTML 뷰어 조립·이스케이프·CSP (ADR-055)
 │   │   └── html/            # 뷰어 템플릿·viewer.js·viewer.css (패키지 데이터)
 │   ├── demo.py              # 공개 데모용 가공 보고서 (ADR-055)
-│   ├── agent/               # 추가 조사, MCP 서버 (ADR-035)
-│   │   ├── tools.py         # 목적별 읽기 전용 조사 도구 (가드가 걸린 점검 세션만 사용)
+│   ├── agent/               # 추가 조사, MCP 서버 (ADR-035). 조사 도구는 공급자 패키지에 있다
 │   │   ├── toolbox.py       # 마스킹 다리·도구 호출 예산·호출 기록 (T1, T2, …)
 │   │   ├── investigator.py  # 룰별 추가 조사·사실↔호출 검증 (investigate_system.txt)
 │   │   ├── mcp_server.py    # 판정 결과·조사 도구를 MCP 서버(stdio)로 노출 (ADR-038)
@@ -76,9 +81,11 @@ kompass-isms/
 └── docs/
 ```
 
+ADR-057의 공급자 분리는 단계적으로 진행 중이다. 지금은 파일 위치만 옮긴 상태다. 공용 코드 일부가 아직 AWS 모듈을 직접 import한다: 룰 제목을 찾으려고 AWS 룰 목록을 읽는 곳(`interpreter/explainer.py`·`assessor.py`, `reporters/_format.py`, `agent/investigator.py`·`mcp_server.py`), AWS 세션·조사 도구를 쓰는 곳(`core/snapshots.py`, `agent/toolbox.py`). 실행기·매핑 데이터·마스킹 패턴도 공급자별로 나뉘지 않았다. 진행 상황은 `docs/PLAN.md`의 "클라우드 공급자별 구조 전환"을 따른다.
+
 ## 핵심 모델
 
-아래는 개요이며 정본은 [kompass/models.py](../kompass/models.py)다. 모든 모델은 frozen(생성 후 변경 불가)이고 정의되지 않은 필드를 거부하며, 시각은 시간대가 있는 값만 받는다.
+아래는 개요이며 정본은 [kompass/core/models.py](../kompass/core/models.py)다. 모든 모델은 frozen(생성 후 변경 불가)이고 정의되지 않은 필드를 거부하며, 시각은 시간대가 있는 값만 받는다.
 
 ```python
 class Status(StrEnum):
@@ -122,7 +129,7 @@ class Mappings(BaseModel):
 
 `evidence`에는 판정에 실제로 쓴 값만 원본 그대로 담는다. 이것이 ISMS-P 증적이 된다.
 
-`data`와 `evidence`는 생성 시 JSON으로 한 번 왕복시켜 정규화한다 (ADR-019). boto3 응답의 `datetime`은 ISO 8601 문자열(`"2026-01-01T00:00:00Z"`)이, 튜플은 리스트가 된다. 바로 수집한 스냅샷과 저장했다 불러온 스냅샷이 같은 모양이므로 룰은 두 경우를 구분하지 않는다. 날짜 계산이 필요한 룰은 `rules/base.py`의 공용 파싱 함수를 쓴다.
+`data`와 `evidence`는 생성 시 JSON으로 한 번 왕복시켜 정규화한다 (ADR-019). boto3 응답의 `datetime`은 ISO 8601 문자열(`"2026-01-01T00:00:00Z"`)이, 튜플은 리스트가 된다. 바로 수집한 스냅샷과 저장했다 불러온 스냅샷이 같은 모양이므로 룰은 두 경우를 구분하지 않는다. 날짜 계산이 필요한 룰은 `core/rules/base.py`의 공용 파싱 함수를 쓴다.
 
 `REVIEW`는 룰이 결정론적으로 내리는 상태다. "사람이 판단할 영역"임을 룰 정의에서 미리 정해 두는 것이며, LLM이나 에이전트가 다른 상태를 `REVIEW`로 바꾸는 것이 아니다.
 
@@ -158,17 +165,17 @@ FAIL > ERROR > REVIEW > PASS > N/A
 ```python
 class Collector(Protocol):
     service: str
-    def collect(self, scan: ScanContext) -> Snapshot: ...  # aws/session.py
+    def collect(self, scan: ScanContext) -> Snapshot: ...  # providers/aws/session.py
 
 class Rule(Protocol):
     id: str
     service: str
     title: str
     severity: Severity
-    def evaluate(self, snapshot: Snapshot, settings: Settings) -> list[Finding]: ...  # rules/base.py BaseRule
+    def evaluate(self, snapshot: Snapshot, settings: Settings) -> list[Finding]: ...  # core/rules/base.py BaseRule
 ```
 
-- collector는 AWS 호출을 `collectors/base.py`의 `CallRecorder`로 감싼다.
+- collector는 AWS 호출을 `providers/aws/collectors/base.py`의 `CallRecorder`로 감싼다.
   - 정상 응답은 데이터로, collector가 지정한 "설정 없음" 오류 코드(예: `NoSuchBucketPolicy`, 비밀번호 정책 `NoSuchEntity`)는 `Absent`로 받아 데이터로 기록한다.
   - 그 외 실패(권한 오류, 연결 실패, 호출 제한)는 `CollectError`(operation, region, error_code, message, resource)로 스냅샷 `errors`에 남긴다. 리소스 단위 호출이면 `resource`에 대상(버킷 이름 등)을 적어 그 리소스만 ERROR로 판정할 수 있게 한다.
   - 페이지 조회가 중간에 실패하면 받은 페이지도 버리고 실패로 기록한다. 목록 일부만 보고 "리소스 없음"으로 판정하지 않기 위해서다.
@@ -179,7 +186,7 @@ class Rule(Protocol):
 - 룰은 하나의 서비스 스냅샷만 입력으로 받는다. 여러 서비스를 엮는 판단은 Interpreter나 Agent의 몫이다.
 - 룰은 스냅샷의 `errors`를 확인해서, 필요한 데이터 수집이 실패했으면 `ERROR` finding을 낸다.
 - 점검 대상 리소스가 없으면 `NOT_APPLICABLE` finding 하나를 낸다.
-- 실행기(`rules/registry.py`)의 규칙 (ADR-023)
+- 실행기(`providers/aws/rules/registry.py`)의 규칙 (ADR-023)
   - 스냅샷이 없는 서비스의 룰은 실행하지 않고 "건너뛴 룰"로 따로 돌려준다. PASS가 아니며, 해당 항목은 집계에서 "점검하지 않음"이 된다.
   - 룰은 항상 finding을 하나 이상 내야 하고, 자기 ID의 finding만 내야 한다. 어기면 실행을 중단한다.
   - 룰 코드의 예외는 잡지 않는다. 버그를 ERROR finding으로 숨기지 않는다.
@@ -202,7 +209,7 @@ class Rule(Protocol):
 
 ## 점검 세션
 
-`aws/session.py`의 `open_scan()`이 한 번의 점검 실행에 쓸 `ScanContext`를 만든다 (ADR-021).
+`providers/aws/session.py`의 `open_scan()`이 한 번의 점검 실행에 쓸 `ScanContext`를 만든다 (ADR-021).
 
 - 가드가 걸린 세션(`read_only_session()`), 계정 ID, 파티션, 호출자 ARN(점검 수행 주체), 기본 리전, 점검 리전을 묶는다. 모든 collector가 같은 값을 쓰므로 스냅샷 간 계정·리전이 어긋나지 않는다.
 - 자격증명은 AWS 프로필로만 받는다: 액세스 키 프로필, 또는 `role_arn` + `source_profile` 역할 프로필. 역할 자격증명 발급·갱신은 botocore가 하며 `sts:AssumeRole`이 가드를 통과한다 (ADR-020, 확인됨). SSO 프로필은 지원하지 않는다(토큰 갱신이 가드에 막힐 수 있음, 미검증).
@@ -219,7 +226,7 @@ class Rule(Protocol):
 
 ## 읽기 전용 가드
 
-`aws/guard.py`는 boto3 세션에 botocore `before-call` 이벤트 훅을 등록해서, 허용 목록에 없는 오퍼레이션 호출 시 예외를 발생시킨다.
+`providers/aws/guard.py`는 boto3 세션에 botocore `before-call` 이벤트 훅을 등록해서, 허용 목록에 없는 오퍼레이션 호출 시 예외를 발생시킨다.
 
 - 허용: 이름이 `Describe`, `Get`, `List`로 시작하는 오퍼레이션, `GenerateCredentialReport`
 - 예외 (서비스까지 일치해야 함): `sts:AssumeRole`은 역할 기반 점검 세션에 필요하다 (ADR-020). `AssumeRoleWithSAML`, `AssumeRoleWithWebIdentity` 등 변형은 허용하지 않는다. `cloudtrail:LookupEvents`, `iam:SimulatePrincipalPolicy`는 에이전트 추가 조사에 쓴다 (ADR-036). 접두어 전체(`Lookup*`, `Simulate*`)가 아니라 이 작업만 허용한다
@@ -232,7 +239,7 @@ IAM 역할을 `SecurityAudit`로 제한하는 것과 별개로, 코드 레벨에
 
 ## 매핑 데이터
 
-매핑은 `kompass/mappings/`의 YAML 파일 4개로 나눈다 (ADR-025, ADR-037). 중요도와 자동화 분류는 KISA 항목의 속성이므로 룰마다 적지 않는다.
+매핑은 `kompass/standards/`의 YAML 파일 4개로 나눈다 (ADR-025, ADR-037). 중요도와 자동화 분류는 KISA 항목의 속성이므로 룰마다 적지 않는다.
 
 ```yaml
 # kisa_items.yaml — 항목 속성의 정본 (COVERAGE.md 요약표와 테스트로 대조)
@@ -294,7 +301,7 @@ LLM 응답 스키마에는 `status` 필드를 두지 않는다.
 `kompass investigate`가 취약·검토 필요 finding을 룰 단위로 추가 조사한다 (ADR-035).
 
 - 루프는 Anthropic SDK의 도구 러너로 만들고 공급자 인터페이스(`agent/llm.py`) 뒤에 둔다. 테스트는 가짜 공급자를 쓴다.
-- 도구는 목적별 읽기 도구 12개(`agent/tools.py`)뿐이다. 범용 "아무 읽기 API" 도구는 두지 않는다. 판정 결과와 같은 계정·리전 범위의 가드 세션으로만 호출하며, 다른 계정이면 세션 오류로 중단한다. 가드 허용 목록의 조사용 예외는 `cloudtrail:LookupEvents`, `iam:SimulatePrincipalPolicy` 두 개다 (ADR-036).
+- 도구는 목적별 읽기 도구 12개(`providers/aws/tools.py`)뿐이다. 범용 "아무 읽기 API" 도구는 두지 않는다. 판정 결과와 같은 계정·리전 범위의 가드 세션으로만 호출하며, 다른 계정이면 세션 오류로 중단한다. 가드 허용 목록의 조사용 예외는 `cloudtrail:LookupEvents`, `iam:SimulatePrincipalPolicy` 두 개다 (ADR-036).
 - 도구마다 반환 필드와 식별자 필드를 선언해 필드 단위로 마스킹하고, 필요 없는 자유 텍스트는 버린다.
 - 마스킹 다리(`agent/toolbox.py`): LLM이 도구 입력에 쓴 자리표시자는 로컬에서 원래 값으로 바꿔 AWS를 호출하고, 도구 결과는 마스킹해 돌려준다. 결과에도 전송 직전 검사(`Masker.require_clean`)를 적용한다.
 - 조사 결과 스키마에는 status가 없다. "확인된 사실"마다 근거 도구 호출 ID(`T1`, `T2`, …)를 달고, 실제로 있었던 호출만 참조해야 "근거 검증됨"이 된다.

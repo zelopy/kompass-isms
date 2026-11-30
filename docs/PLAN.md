@@ -161,8 +161,10 @@
 - [ ] 클라우드 공급자별 구조 전환 (ADR-057). 2~6은 AWS 동작을 바꾸지 않음
   - [x] 결합 지점 검토와 구조 결정 (2026-11-30, ADR-057)
   - [x] CLAUDE.md 갱신: 원칙 2·5 공급자 일반화, 공급자 경계 규칙 (2026-11-30, 사용자 확인)
-  - [ ] 이동만 하는 커밋: AWS 코드 → `providers/aws/`, 공용 코드 → `core/`·`standards/`, import 경로만 수정 (커밋 전 diff 확인). CLAUDE.md의 파일 경로(룰·가드·마스킹·모델)도 이 커밋에서 고침
+  - [x] 이동만 하는 커밋: AWS 코드 → `providers/aws/`, 공용 코드 → `core/`·`standards/`, import 경로만 수정 (2026-11-30). CLAUDE.md·ARCHITECTURE.md·RULES.md 경로 갱신. 파일을 쪼개지 않았으므로 레지스트리(룰 목록+실행기), `collectors/base.py`, 마스킹 패턴, `config.py`는 통째로 옮기거나 그대로 둠. 데모는 매핑 파일 주석 경로가 바뀌어 `mapping_digest`만 달라짐
   - [ ] 경계 정리: import 방향 규칙 테스트, `Provider` 프로토콜·레지스트리, 점검한 공급자의 룰만 실행
+    - 남은 위반 (이동 시점): 룰 제목 조회로 AWS 룰 목록을 읽는 `interpreter/explainer.py`·`assessor.py`, `reporters/_format.py`, `agent/investigator.py`·`mcp_server.py`. AWS 세션·도구를 쓰는 `core/snapshots.py`, `agent/toolbox.py`
+    - `tests/agent/test_tools.py`는 `tests/agent/conftest.py` 픽스처를 써서 그대로 둠. 조사 도구를 `Provider`가 제공하게 바꿀 때 `tests/providers/aws/`로 옮김
   - [ ] 스키마 v2(`provider`·`scope_id`)와 v1 읽기 호환, 저장 경로 `reports/<provider>-<scope_id>/`
   - [ ] 공급자별 커버리지(`coverage.yaml`)·룰 매핑·증적 요청 분리, COVERAGE.md 공급자별 표
   - [ ] 공용 부품 추출: 수집 오류 분류기, 마스킹 식별자 체계, 가드 계약 테스트

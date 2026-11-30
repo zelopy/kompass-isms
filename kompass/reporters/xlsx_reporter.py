@@ -16,7 +16,7 @@ from openpyxl import Workbook
 from openpyxl.styles import Alignment, Font, PatternFill
 from openpyxl.utils import get_column_letter
 
-from kompass.models import AuditReport, ItemOutcome
+from kompass.core.models import AuditReport, ItemOutcome
 from kompass.reporters._format import (
     DISCLAIMER,
     EVIDENCE_NOTICE,

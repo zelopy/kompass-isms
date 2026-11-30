@@ -12,9 +12,7 @@ from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
-from kompass.mappings.data import load_mappings
-from kompass.mappings.mapper import build_report
-from kompass.models import (
+from kompass.core.models import (
     ActionStep,
     AgentToolCall,
     AuditReport,
@@ -46,6 +44,8 @@ from kompass.models import (
     Status,
     TokenUsage,
 )
+from kompass.standards.data import load_mappings
+from kompass.standards.mapper import build_report
 
 DEMO_PATH = Path("docs/demo/index.html")  # 저장소 루트 기준
 DEMO_ACCOUNT = "123456789012"  # AWS 문서의 예시 계정 ID

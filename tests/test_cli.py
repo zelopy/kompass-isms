@@ -14,11 +14,8 @@ from typer.testing import CliRunner
 from kompass import cli
 from kompass.agent.llm import AgentTool
 from kompass.cli import EXIT_FAIL_ON, EXIT_LLM, EXIT_SESSION, EXIT_SNAPSHOT, EXIT_USAGE, app
-from kompass.interpreter.llm import LLMError
-from kompass.interpreter.masking import MaskingError
-from kompass.interpreter.sources import INDEX_ENV
-from kompass.mappings.data import load_mappings
-from kompass.models import (
+from kompass.core.masking import MaskingError
+from kompass.core.models import (
     EvidenceReviewReport,
     ExplanationReport,
     InvestigationDraft,
@@ -28,7 +25,10 @@ from kompass.models import (
     SourceEntry,
     SourceIndex,
 )
+from kompass.interpreter.llm import LLMError
+from kompass.interpreter.sources import INDEX_ENV
 from kompass.reporters.html_reporter import extract_payload
+from kompass.standards.data import load_mappings
 from tests.agent.fakes import ScriptedAgent
 from tests.conftest import AwsFiles
 from tests.interpreter.fakes import (

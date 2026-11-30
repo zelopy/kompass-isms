@@ -9,6 +9,7 @@ from pathlib import Path
 
 import pytest
 
+from kompass.core.models import SourceDocument, SourceEntry, SourceIndex
 from kompass.interpreter.sources import (
     INDEX_ENV,
     SourceIndexError,
@@ -19,7 +20,6 @@ from kompass.interpreter.sources import (
     split_isms_p,
     split_kisa,
 )
-from kompass.models import SourceDocument, SourceEntry, SourceIndex
 
 KISA_PAGES = [
     (

@@ -583,7 +583,7 @@
   - 디렉터리 구조. 공급자마다 다른 코드(세션·가드·수집·룰·조사 도구·식별자·커버리지·룰 매핑·기준값)는 `kompass/providers/<공급자>/`에 두고, 공급자를 모르는 코드는 한 벌만 둔다. 공급자 폴더는 모두 같은 모양이다.
     ```
     kompass/
-    ├── core/          # models, rules/base·engine, collect(오류 분류 레코더), guard(위반 예외·계약 검사), masking, snapshots, pipeline
+    ├── core/          # models, rules/base·engine, collect(오류 분류 레코더), guard(위반 예외·계약 검사), masking, snapshots
     ├── standards/     # KISA 항목, ISMS-P 통제항목, 증적 요청 공통분, mapper
     ├── interpreter/   # LLM 해설·종합 평가·증적 검토 (공급자 이름은 템플릿 값)
     ├── agent/         # 조사 루프·도구 호출 예산·사실↔호출 검증, MCP 서버
@@ -595,7 +595,7 @@
     │   │                 # identifiers.py, coverage.yaml, rules.yaml, settings.py
     │   ├── azure/        # 같은 모양
     │   └── gcp/
-    └── cli.py
+    └── cli.py, pipeline.py  # 공급자를 고르는 곳이라 core 밖에 둔다
     ```
     패키지 이름은 `providers`, `core`, `standards`다 (사용자 결정, 2026-11-30). 테스트는 이 구조를 따른다 (`tests/core/`, `tests/providers/aws/` …). 룰 하나 = 파일 하나 규칙은 그대로다 (`kompass/providers/aws/rules/s3/s3_001_account_public_access_block.py`).
   - import 방향 규칙. 테스트로 강제한다 (`ast`로 import 문을 검사, 새 의존성 없음).

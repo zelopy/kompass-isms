@@ -13,21 +13,8 @@ from pathlib import Path
 
 from pydantic import BaseModel, ValidationError
 
-from kompass.aws.session import ScanContext
-from kompass.collectors.backup import BackupCollector
-from kompass.collectors.base import Collector
-from kompass.collectors.cloudtrail import CloudTrailCollector
-from kompass.collectors.ec2 import Ec2Collector
-from kompass.collectors.elb import ElbCollector
-from kompass.collectors.guardduty import GuardDutyCollector
-from kompass.collectors.iam import IamCollector
-from kompass.collectors.logs import LogsCollector
-from kompass.collectors.rds import RdsCollector
-from kompass.collectors.s3 import S3Collector
 from kompass.config import Settings
-from kompass.mappings.data import load_mappings
-from kompass.mappings.mapper import build_report
-from kompass.models import (
+from kompass.core.models import (
     AuditReport,
     EvaluationReport,
     EvidenceReviewReport,
@@ -37,12 +24,25 @@ from kompass.models import (
     Snapshot,
     Status,
 )
+from kompass.core.snapshots import SnapshotStore, load_scan
+from kompass.providers.aws.collectors.backup import BackupCollector
+from kompass.providers.aws.collectors.base import Collector
+from kompass.providers.aws.collectors.cloudtrail import CloudTrailCollector
+from kompass.providers.aws.collectors.ec2 import Ec2Collector
+from kompass.providers.aws.collectors.elb import ElbCollector
+from kompass.providers.aws.collectors.guardduty import GuardDutyCollector
+from kompass.providers.aws.collectors.iam import IamCollector
+from kompass.providers.aws.collectors.logs import LogsCollector
+from kompass.providers.aws.collectors.rds import RdsCollector
+from kompass.providers.aws.collectors.s3 import S3Collector
+from kompass.providers.aws.rules.registry import evaluate
+from kompass.providers.aws.session import ScanContext
 from kompass.reporters.html_reporter import render_html
 from kompass.reporters.json_reporter import render_json
 from kompass.reporters.markdown_reporter import render_markdown
 from kompass.reporters.xlsx_reporter import render_evidence_xlsx, render_xlsx
-from kompass.rules.registry import evaluate
-from kompass.snapshots import SnapshotStore, load_scan
+from kompass.standards.data import load_mappings
+from kompass.standards.mapper import build_report
 
 COLLECTORS: dict[str, Callable[[], Collector]] = {
     "backup": BackupCollector,

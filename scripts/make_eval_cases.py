@@ -20,23 +20,23 @@ from collections.abc import Callable
 from typing import Any
 
 from kompass.config import Settings
+from kompass.core.models import NEEDS_ACTION, CollectError, EvalCase, Finding, Snapshot
+from kompass.core.snapshots import SnapshotStore, project_root
 from kompass.evals.cases import EVAL_ACCOUNT, cases_markdown, write_cases
-from kompass.models import NEEDS_ACTION, CollectError, EvalCase, Finding, Snapshot
 from kompass.pipeline import latest_findings, make_report
-from kompass.rules.registry import RULES
-from kompass.snapshots import SnapshotStore, project_root
+from kompass.providers.aws.rules.registry import RULES
 
 ROOT = project_root()
 if ROOT is None:
     sys.exit("kompass 저장소 안에서 실행해 주십시오")
 sys.path.insert(0, str(ROOT))  # tests/의 스냅샷 헬퍼를 쓴다
 
-from tests.rules.backup import data as bkp  # noqa: E402
-from tests.rules.ec2 import data as ec2  # noqa: E402
-from tests.rules.elb import data as elb  # noqa: E402
-from tests.rules.iam import data as iam  # noqa: E402
-from tests.rules.rds import data as rds  # noqa: E402
-from tests.rules.s3 import data as s3  # noqa: E402
+from tests.providers.aws.rules.backup import data as bkp  # noqa: E402
+from tests.providers.aws.rules.ec2 import data as ec2  # noqa: E402
+from tests.providers.aws.rules.elb import data as elb  # noqa: E402
+from tests.providers.aws.rules.iam import data as iam  # noqa: E402
+from tests.providers.aws.rules.rds import data as rds  # noqa: E402
+from tests.providers.aws.rules.s3 import data as s3  # noqa: E402
 
 CASES_DIR = ROOT / "evals" / "explain" / "cases"
 RULES_BY_ID = {rule.id: rule for rule in RULES}

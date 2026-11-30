@@ -8,10 +8,10 @@ import anyio
 import pytest
 from mcp import Client
 
-from kompass.agent import tools
 from kompass.agent.mcp_server import FINDINGS_TOOL, McpSession, build_server
-from kompass.agent.tools import Tool, ToolContext, ToolResult
-from kompass.models import AgentToolCall, AuditReport, Status
+from kompass.core.models import AgentToolCall, AuditReport, Status
+from kompass.providers.aws import tools
+from kompass.providers.aws.tools import Tool, ToolContext, ToolResult
 from tests.agent.conftest import ACCOUNT, REGION, admin
 from tests.reporters.sample import finding, sample_report
 

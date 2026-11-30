@@ -28,14 +28,7 @@ from typing import Any
 import yaml
 from pydantic import BaseModel, Field
 
-from kompass.evals.providers import RecordingProvider
-from kompass.evals.providers import payload_of as _payload_of
-from kompass.interpreter.documents import load_submission
-from kompass.interpreter.evidence_reviewer import review_submission
-from kompass.interpreter.llm import LLMError, LLMProvider, LLMResponse, Usage, estimate_cost
-from kompass.mappings.data import load_mappings
-from kompass.mappings.mapper import build_report
-from kompass.models import (
+from kompass.core.models import (
     AuditReport,
     EvaluationReport,
     EvidenceFact,
@@ -44,6 +37,13 @@ from kompass.models import (
     Finding,
     ScanManifest,
 )
+from kompass.evals.providers import RecordingProvider
+from kompass.evals.providers import payload_of as _payload_of
+from kompass.interpreter.documents import load_submission
+from kompass.interpreter.evidence_reviewer import review_submission
+from kompass.interpreter.llm import LLMError, LLMProvider, LLMResponse, Usage, estimate_cost
+from kompass.standards.data import load_mappings
+from kompass.standards.mapper import build_report
 
 EVAL_ACCOUNT = "123456789012"
 EVAL_TIME = datetime(2026, 10, 13, 12, 0, tzinfo=UTC)

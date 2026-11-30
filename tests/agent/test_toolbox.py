@@ -5,10 +5,10 @@ from typing import Any
 
 import pytest
 
-from kompass.agent import tools
 from kompass.agent.toolbox import InvestigationToolbox
-from kompass.agent.tools import TOOLS, Tool, ToolContext, ToolResult
-from kompass.interpreter.masking import Masker
+from kompass.core.masking import Masker
+from kompass.providers.aws import tools
+from kompass.providers.aws.tools import TOOLS, Tool, ToolContext, ToolResult
 from tests.agent.conftest import REGION, admin
 
 POLICY = {

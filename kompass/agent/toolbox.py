@@ -19,10 +19,10 @@ from functools import partial
 from typing import Any
 
 from kompass.agent.llm import AgentTool
-from kompass.agent.tools import TOOLS, ToolContext, ToolInputError, call_tool
-from kompass.aws.guard import ReadOnlyViolation
-from kompass.interpreter.masking import Masker, MaskingError
-from kompass.models import AgentToolCall
+from kompass.core.masking import Masker, MaskingError
+from kompass.core.models import AgentToolCall
+from kompass.providers.aws.guard import ReadOnlyViolation
+from kompass.providers.aws.tools import TOOLS, ToolContext, ToolInputError, call_tool
 
 DEFAULT_MAX_CALLS = 15
 
