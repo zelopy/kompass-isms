@@ -158,18 +158,34 @@
   - [x] 매뉴얼 보강: uv 설치·PATH·사내망 인증서, AWS 설정 파일 작성(Windows), 역할 프로필 콘솔 설명, 연결 확인, 문제 해결
   - [x] AWS 설정 파일 형식 오류(`ConfigParseError`)를 세션 오류 안내 메시지로 처리
   - [x] CT-002: 추적 버킷이 없으면(`NoSuchBucket`) FAIL, 추적·로깅 상태 증적, ERROR 메시지에 오류 코드 (ADR-056)
-- [ ] 클라우드 공급자별 구조 전환 (ADR-057). 2~6은 AWS 동작을 바꾸지 않음
+- [ ] 클라우드 공급자별 구조 전환 (ADR-057). 2~3은 출력이 바이트 단위로 같음, 4~6은 저장 형식·경로·CLI 모양만 바뀌고 판정 결과와 기존 파일·명령·설정 호환 유지
   - [x] 결합 지점 검토와 구조 결정 (2026-11-30, ADR-057)
   - [x] CLAUDE.md 갱신: 원칙 2·5 공급자 일반화, 공급자 경계 규칙 (2026-11-30, 사용자 확인)
   - [x] 이동만 하는 커밋: AWS 코드 → `providers/aws/`, 공용 코드 → `core/`·`standards/`, import 경로만 수정 (2026-11-30). CLAUDE.md·ARCHITECTURE.md·RULES.md 경로 갱신. 파일을 쪼개지 않았으므로 레지스트리(룰 목록+실행기), `collectors/base.py`, 마스킹 패턴, `config.py`는 통째로 옮기거나 그대로 둠. 데모는 매핑 파일 주석 경로가 바뀌어 `mapping_digest`만 달라짐
-  - [ ] 경계 정리: import 방향 규칙 테스트, `Provider` 프로토콜·레지스트리, 점검한 공급자의 룰만 실행
-    - 남은 위반 (이동 시점): 룰 제목 조회로 AWS 룰 목록을 읽는 `interpreter/explainer.py`·`assessor.py`, `reporters/_format.py`, `agent/investigator.py`·`mcp_server.py`. AWS 세션·도구를 쓰는 `core/snapshots.py`, `agent/toolbox.py`
-    - `tests/agent/test_tools.py`는 `tests/agent/conftest.py` 픽스처를 써서 그대로 둠. 조사 도구를 `Provider`가 제공하게 바꿀 때 `tests/providers/aws/`로 옮김
-  - [ ] 스키마 v2(`provider`·`scope_id`)와 v1 읽기 호환, 저장 경로 `reports/<provider>-<scope_id>/`
+  - [x] 경계 정리 세부 검토와 AWS 동작 영향 검토 (2026-11-30, ADR-057 "경계 정리 세부")
+  - [ ] 경계 정리 (3단계, 출력 바이트 동일)
+    - [ ] 바꾸기 전 출력 저장: 가공 데이터로 findings.json, 보고서 4종, 해설·종합 평가·추가 조사 LLM 전송 내용, MCP 도구 목록, CLI 도움말
+    - [ ] import 방향 규칙 테스트 (함수 안·`TYPE_CHECKING`·`importlib` 포함, SDK 목록, 룰 ID 유일·접두사), 알려진 위반 목록(줄어들기만 함)
+    - [ ] `ReadOnlyViolation`을 `core/guard.py`로 (클래스 하나, AWS 가드가 다시 내보냄)
+    - [ ] 룰 실행기·collector 인터페이스를 `core`로, AWS 레지스트리에는 룰 목록만 (순서 유지)
+    - [ ] `Provider` 프로토콜(이름·collector·룰·조사 도구)과 `providers/registry.py`, 룰 카탈로그
+    - [ ] 룰 카탈로그를 필수 인자로: explainer·assessor·리포터·investigator·MCP 서버, `build_demo.py`·평가 실행기 호출부
+    - [ ] 조사 도구 공용 틀을 `agent/`로, `tests/agent/test_tools.py`와 픽스처를 `tests/providers/aws/`로
+    - [ ] 평가 채점기의 AWS CLI 검증기(botocore)를 `providers/aws/`로, 필수 인자로 넘김
+    - [ ] 바뀐 뒤 출력 비교 (차이 0), 공개 데모 동일, 남은 위반은 `core/snapshots.py`뿐
+    - [ ] 사용자: 실습 계정 점검 전후 findings.json 비교 (점검 ID·시각 제외)
+    - 남은 위반 (이동 시점, 8곳): 룰 제목 조회로 AWS 룰 목록을 읽는 `interpreter/explainer.py`·`assessor.py`, `reporters/_format.py`, `agent/investigator.py`·`mcp_server.py`. AWS 세션·도구를 쓰는 `core/snapshots.py`, `agent/toolbox.py`. botocore를 쓰는 `evals/grader.py`
+  - [ ] 스키마 v2와 CLI (4단계)
+    - [ ] `provider`·`scope_id` 스키마, v1 읽기 호환 (기한 없음)
+    - [ ] 저장 경로 `reports/<provider>-<scope_id>/`, 기존 경로 함께 찾기, 판정·해설·조사·증적 검토 경로를 한 함수에서
+    - [ ] CLI 공급자 하위 명령 `kompass aws scan|collect|investigate|mcp`, 공통 옵션 한 곳, 기존 최상위 명령은 별칭(안내만, 결과 같음)
+    - [ ] `--target <provider>-<scope_id>`, `--account-id`는 AWS 별칭. 판정 결과와 명령의 공급자가 다르면 중단
+    - [ ] HTML 뷰어·MCP 출력의 필드 이름 (같은 커밋에서 스키마와 함께)
+    - [ ] 호환 테스트: 옛 경로 점검으로 해설→보고서까지, 예전 명령·옵션
   - [ ] 공급자별 커버리지(`coverage.yaml`)·룰 매핑·증적 요청 분리, COVERAGE.md 공급자별 표
   - [ ] 공용 부품 추출: 수집 오류 분류기, 마스킹 식별자 체계, 가드 계약 테스트
   - [ ] 기준값 `aws:` 아래로 이동, 예전 모양 읽기·안내, 섞이면 중단
-  - [ ] ARCHITECTURE.md·RULES.md·MANUAL.md 갱신
+  - [ ] ARCHITECTURE.md·RULES.md·MANUAL.md 갱신 (CLI 명령 예시 포함)
 - [ ] Azure 지원 (공급자 ADR 먼저: 의존성, 가드 방식, 1차 범위)
   - [ ] 문구·`Remediation.commands` 일반화 (Azure 해설이 필요할 때, 평가셋 재실행)
 - [ ] 다른 기준 추가 (CSAP 등)
