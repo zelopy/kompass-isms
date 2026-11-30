@@ -15,13 +15,15 @@
 또는 마스킹 검증을 통과한 대상 없음.
 """
 
+import functools
 import sys
 import webbrowser
 from collections import Counter
+from collections.abc import Callable
 from enum import StrEnum
 from importlib.metadata import version
 from pathlib import Path
-from typing import NoReturn
+from typing import Any, NoReturn
 
 import typer
 
@@ -49,6 +51,7 @@ from kompass.core.snapshots import (
     SnapshotIntegrityError,
     SnapshotStore,
     Target,
+    read_manifest,
 )
 from kompass.interpreter.documents import EvidenceFolderError, load_submission
 from kompass.interpreter.evidence_reviewer import (
@@ -83,8 +86,15 @@ from kompass.pipeline import (
     write_report,
     write_reports,
 )
-from kompass.providers.aws.session import ScanContext, SessionError, open_scan
-from kompass.providers.registry import AWS, rule_titles
+from kompass.providers.aws.cli import (
+    AccountOption,
+    ProfileOption,
+    RegionOption,
+    RegionsOption,
+    open_session,
+)
+from kompass.providers.aws.session import ScanContext, SessionError
+from kompass.providers.registry import AWS, PROVIDERS, rule_titles
 from kompass.reporters._format import evidence_summary
 from kompass.standards.data import load_mappings
 
@@ -98,10 +108,20 @@ _STATUS_ORDER = (Status.FAIL, Status.ERROR, Status.REVIEW, Status.PASS, Status.N
 
 app = typer.Typer(
     name="kompass",
-    help="AWS 계정을 읽기 전용으로 점검해 KISA·ISMS-P 기준 보고서를 만듭니다.",
+    help="클라우드 계정을 읽기 전용으로 점검해 KISA·ISMS-P 기준 보고서를 만듭니다.",
     no_args_is_help=True,
     add_completion=False,
 )
+# 클라우드에 접속하는 명령은 공급자 하위 명령이다 (ADR-057). 저장 파일만 읽는 명령은 최상위에 둔다
+aws_app = typer.Typer(
+    name="aws",
+    help=(
+        "AWS 계정을 점검합니다: 수집(collect), 수집·판정(scan), 추가 조사(investigate), "
+        "MCP 서버(mcp)."
+    ),
+    no_args_is_help=True,
+)
+app.add_typer(aws_app, name="aws", rich_help_panel="클라우드 점검 (공급자별)")
 
 
 class FailOn(StrEnum):
@@ -153,24 +173,22 @@ def main(
         is_eager=True,
     ),
 ) -> None:
-    """AWS 계정을 읽기 전용으로 점검해 KISA·ISMS-P 기준 보고서를 만듭니다."""
+    """클라우드 계정을 읽기 전용으로 점검해 KISA·ISMS-P 기준 보고서를 만듭니다."""
     _configure_output()
 
 
 # --- 공통 옵션 ---
 
-ProfileOption = typer.Option(None, "--profile", help="AWS CLI 프로필 (SecurityAudit 권한 권장).")
-RegionOption = typer.Option(None, "--region", help="기본 호출 리전. 없으면 프로필의 리전.")
-RegionsOption = typer.Option(
+TargetOption = typer.Option(
     None,
-    "--regions",
+    "--target",
     help=(
-        "리전 리소스(EC2·VPC·RDS·ELB·GuardDuty·Backup·Logs)를 점검할 리전. "
-        "쉼표로 구분하거나 여러 번 지정. 없으면 활성 리전 전체."
+        "점검 대상 (<공급자>-<대상 ID>, 예: aws-123456789012). "
+        "저장 위치에 여러 대상의 결과가 있을 때 지정합니다."
     ),
 )
-AccountOption = typer.Option(
-    None, "--account-id", help="점검 대상 계정 ID. 실제 계정이 다르면 중단합니다."
+AccountAliasOption = typer.Option(
+    None, "--account-id", help="AWS 점검 대상 계정 ID (--target aws-<계정 ID>와 같음)."
 )
 ServiceOption = typer.Option(
     None,
@@ -186,42 +204,22 @@ ConfigOption = typer.Option(
     None, "--config", help="판정 기준값 파일. 없으면 현재 디렉터리의 kompass.yaml(있을 때)."
 )
 OutputOption = typer.Option(
-    None, "--output", help="결과 파일 경로. 없으면 <store>/findings/<계정>/<점검 ID>.findings.json."
+    None,
+    "--output",
+    help="결과 파일 경로. 없으면 <store>/findings/<공급자>/<대상 ID>/<점검 ID>.findings.json.",
 )
 FailOnOption = typer.Option(
     None, "--fail-on", help="이 상태(이상)의 결과가 있으면 종료 코드 1. fail < error < review."
 )
 
 
-def _split_regions(values: list[str] | None) -> list[str] | None:
-    if not values:
-        return None
-    return [r.strip() for value in values for r in value.split(",") if r.strip()]
-
-
 def _open(
     profile: str | None, region: str | None, regions: list[str] | None, account_id: str | None
 ) -> ScanContext:
     try:
-        scan = open_scan(
-            profile=profile,
-            region=region,
-            regions=_split_regions(regions),
-            expected_account_id=account_id,
-        )
+        return open_session(profile, region, regions, account_id)
     except SessionError as exc:
         _abort(str(exc), EXIT_SESSION)
-    typer.echo(f"점검 계정: {scan.account_id} ({scan.partition})")
-    typer.echo(f"호출자: {scan.caller_arn}")
-    typer.echo(f"기본 리전: {scan.home_region}, 점검 리전: {len(scan.regions)}개")
-    if scan.excluded_regions:
-        names = ", ".join(region for region, _ in scan.excluded_regions)
-        typer.echo(
-            f"경고: 접근이 거부된 리전 {len(scan.excluded_regions)}개를 점검 범위에서 뺐습니다 "
-            f"(보고서에 범위 밖으로 표시): {names}",
-            err=True,
-        )
-    return scan
 
 
 def _collect(scan: ScanContext, store: SnapshotStore, services: list[str] | None) -> Path:
@@ -257,7 +255,14 @@ def _evaluate(
 ) -> tuple[Path, bool]:
     """판정해 결과 파일을 쓴다. (결과 파일 경로, `--fail-on` 기준 해당 여부)를 돌려준다."""
     try:
-        _, report = evaluate_scan(AWS, scan_path, settings)
+        provider_name = read_manifest(scan_path).provider
+    except (IncompleteScanError, FileNotFoundError) as exc:
+        _abort(str(exc), EXIT_SNAPSHOT)
+    provider = PROVIDERS.get(provider_name)
+    if provider is None:
+        _abort(f"이 버전이 지원하지 않는 공급자의 점검입니다: {provider_name}", EXIT_SNAPSHOT)
+    try:
+        _, report = evaluate_scan(provider, scan_path, settings)
     except (IncompleteScanError, SnapshotIntegrityError, FileNotFoundError) as exc:
         _abort(str(exc), EXIT_SNAPSHOT)
     path = write_report(report, output or default_findings_path(store, report))
@@ -293,24 +298,41 @@ def _audit_report(store: SnapshotStore, findings_path: Path) -> AuditReport:
         _abort(str(exc), EXIT_SNAPSHOT)
 
 
-def _target(account_id: str | None) -> Target | None:
-    """`--account-id`로 지정한 AWS 점검 대상."""
+def _target(account_id: str | None, target: str | None = None) -> Target | None:
+    """`--target`(공급자-대상 ID) 또는 `--account-id`(AWS 계정 ID)로 지정한 점검 대상."""
+    if account_id is not None and target is not None:
+        _abort("--target과 --account-id는 함께 쓸 수 없습니다", EXIT_USAGE)
+    if target is not None:
+        try:
+            return Target.parse(target)
+        except ValueError as exc:
+            _abort(str(exc), EXIT_USAGE)
     return None if account_id is None else Target("aws", account_id)
 
 
 def _findings_path(
-    store: SnapshotStore, findings: Path | None, account_id: str | None, *, err: bool = False
+    store: SnapshotStore, findings: Path | None, target: Target | None, *, err: bool = False
 ) -> Path:
     if findings is not None:
         return findings
     try:
-        latest = latest_findings(store, _target(account_id))
+        latest = latest_findings(store, target)
     except ValueError as exc:
         _abort(str(exc), EXIT_USAGE)
     if latest is None:
         _abort(f"판정 결과가 없습니다: {store.root}", EXIT_SNAPSHOT)
     typer.echo(f"판정 결과: {latest}", err=err)
     return latest
+
+
+def _require_provider(audit: AuditReport, provider: str, command: str) -> None:
+    """판정 결과의 공급자가 명령의 공급자와 다르면 시작하지 않는다 (다른 계정이면 중단과 같음)."""
+    if audit.scan.provider != provider:
+        _abort(
+            f"판정 결과의 공급자({audit.scan.provider})가 이 명령의 공급자({provider})와 "
+            f"다릅니다. kompass {audit.scan.provider} {command}을 사용해 주십시오",
+            EXIT_USAGE,
+        )
 
 
 def make_provider(settings: LlmSettings) -> LLMProvider:
@@ -341,7 +363,7 @@ def _print_summary(report: EvaluationReport) -> None:
 # --- 명령 ---
 
 
-@app.command("collect")
+@aws_app.command("collect")
 def collect_command(
     profile: str | None = ProfileOption,
     region: str | None = RegionOption,
@@ -360,7 +382,8 @@ def evaluate_command(
     scan_path: Path | None = typer.Option(
         None, "--scan", help="판정할 점검 폴더. 없으면 가장 최근의 완료된 점검."
     ),
-    account_id: str | None = AccountOption,
+    account_id: str | None = AccountAliasOption,
+    target: str | None = TargetOption,
     store: Path | None = StoreOption,
     config: Path | None = ConfigOption,
     output: Path | None = OutputOption,
@@ -370,7 +393,7 @@ def evaluate_command(
     snapshot_store = SnapshotStore(store)
     if scan_path is None:
         try:
-            scan_path = snapshot_store.latest_scan(_target(account_id))
+            scan_path = snapshot_store.latest_scan(_target(account_id, target))
         except ValueError as exc:
             _abort(str(exc), EXIT_USAGE)
         if scan_path is None:
@@ -381,7 +404,7 @@ def evaluate_command(
         raise typer.Exit(EXIT_FAIL_ON)
 
 
-@app.command("scan")
+@aws_app.command("scan")
 def scan_command(
     profile: str | None = ProfileOption,
     region: str | None = RegionOption,
@@ -415,7 +438,8 @@ def report_command(
     findings: Path | None = typer.Option(
         None, "--findings", help="판정 결과 파일. 없으면 가장 최근에 판정한 결과."
     ),
-    account_id: str | None = AccountOption,
+    account_id: str | None = AccountAliasOption,
+    target: str | None = TargetOption,
     store: Path | None = StoreOption,
     formats: list[ReportFormat] | None = typer.Option(
         None,
@@ -428,7 +452,7 @@ def report_command(
 ) -> None:
     """판정 결과에 KISA·ISMS-P 매핑(해설이 있으면 해설도)을 붙여 보고서를 만듭니다."""
     snapshot_store = SnapshotStore(store)
-    findings = _findings_path(snapshot_store, findings, account_id)
+    findings = _findings_path(snapshot_store, findings, _target(account_id, target))
     paths = _reports(snapshot_store, findings, list(formats or DEFAULT_REPORT_FORMATS))
     if open_html:
         _open_html(paths)
@@ -449,7 +473,8 @@ def evidence_command(
     findings: Path | None = typer.Option(
         None, "--findings", help="판정 결과 파일. 없으면 가장 최근에 판정한 결과."
     ),
-    account_id: str | None = AccountOption,
+    account_id: str | None = AccountAliasOption,
+    target: str | None = TargetOption,
     store: Path | None = StoreOption,
 ) -> None:
     """자동 점검만으로 확인할 수 없는 항목에 대해 담당자에게 보낼 증적 요청서(xlsx)를 만듭니다.
@@ -457,7 +482,7 @@ def evidence_command(
     요청 목록은 매핑 데이터로 정해지며 LLM과 AWS를 호출하지 않습니다.
     """
     snapshot_store = SnapshotStore(store)
-    findings = _findings_path(snapshot_store, findings, account_id)
+    findings = _findings_path(snapshot_store, findings, _target(account_id, target))
     report = _audit_report(snapshot_store, findings)
     if not report.evidence_requests:
         typer.echo("증적을 요청할 항목이 없습니다.")
@@ -480,7 +505,8 @@ def explain_command(
     findings: Path | None = typer.Option(
         None, "--findings", help="해설할 판정 결과 파일. 없으면 가장 최근에 판정한 결과."
     ),
-    account_id: str | None = AccountOption,
+    account_id: str | None = AccountAliasOption,
+    target: str | None = TargetOption,
     store: Path | None = StoreOption,
     config: Path | None = ConfigOption,
     dry_run: bool = typer.Option(
@@ -510,7 +536,7 @@ def explain_command(
         _abort("--assessment-only와 --no-assessment는 함께 쓸 수 없습니다", EXIT_USAGE)
     settings = _settings(config)
     snapshot_store = SnapshotStore(store)
-    findings = _findings_path(snapshot_store, findings, account_id)
+    findings = _findings_path(snapshot_store, findings, _target(account_id, target))
     audit = _audit_report(snapshot_store, findings)
     if assessment_only:
         _reassess(snapshot_store, findings, audit, settings, dry_run=dry_run, yes=yes,
@@ -658,13 +684,32 @@ def _reassess(
         raise typer.Exit(EXIT_LLM)
 
 
+def _alias(name: str, command: Callable[..., None]) -> None:
+    """예전 최상위 명령(`kompass scan` 등)을 `kompass aws <명령>`의 별칭으로 등록한다."""
+
+    @functools.wraps(command)
+    def alias(*args: Any, **kwargs: Any) -> None:
+        typer.echo(
+            f"안내: `kompass {name}`은 `kompass aws {name}`의 별칭입니다. "
+            f"다음부터는 `kompass aws {name}`을 사용해 주십시오.",
+            err=True,
+        )
+        command(*args, **kwargs)
+
+    app.command(
+        name,
+        help=f"`kompass aws {name}`의 별칭입니다.",
+        rich_help_panel="예전 명령 (별칭)",
+    )(alias)
+
+
 def run() -> None:
     """콘솔 스크립트 진입점. 최상위 `--help`도 UTF-8로 나가도록 출력 설정을 먼저 한다."""
     _configure_output()
     app()
 
 
-@app.command("investigate")
+@aws_app.command("investigate")
 def investigate_command(
     findings: Path | None = typer.Option(
         None, "--findings", help="조사할 판정 결과 파일. 없으면 가장 최근에 판정한 결과."
@@ -696,8 +741,9 @@ def investigate_command(
     """
     settings = _settings(config)
     snapshot_store = SnapshotStore(store)
-    findings = _findings_path(snapshot_store, findings, account_id)
+    findings = _findings_path(snapshot_store, findings, _target(account_id))
     audit = _audit_report(snapshot_store, findings)
+    _require_provider(audit, AWS.name, "investigate")
     groups = investigation_groups(audit)
     if not groups:
         typer.echo("취약·검토 필요 결과가 없어 조사할 것이 없습니다.")
@@ -780,7 +826,8 @@ def review_evidence_command(
     findings: Path | None = typer.Option(
         None, "--findings", help="증적을 요청한 판정 결과 파일. 없으면 가장 최근에 판정한 결과."
     ),
-    account_id: str | None = AccountOption,
+    account_id: str | None = AccountAliasOption,
+    target: str | None = TargetOption,
     store: Path | None = StoreOption,
     config: Path | None = ConfigOption,
     dry_run: bool = typer.Option(
@@ -802,7 +849,7 @@ def review_evidence_command(
     """
     settings = _settings(config)
     snapshot_store = SnapshotStore(store)
-    findings = _findings_path(snapshot_store, findings, account_id)
+    findings = _findings_path(snapshot_store, findings, _target(account_id, target))
     audit = _audit_report(snapshot_store, findings)
     catalog = load_mappings().evidence
     try:
@@ -905,7 +952,7 @@ def review_evidence_command(
         raise typer.Exit(EXIT_LLM)
 
 
-@app.command("mcp")
+@aws_app.command("mcp")
 def mcp_command(
     findings: Path | None = typer.Option(
         None, "--findings", help="노출할 판정 결과 파일. 없으면 가장 최근에 판정한 결과."
@@ -925,14 +972,12 @@ def mcp_command(
     통신에 쓰므로 안내 메시지는 표준 오류로 출력합니다.
     """
     snapshot_store = SnapshotStore(store)
-    findings = _findings_path(snapshot_store, findings, account_id, err=True)
+    findings = _findings_path(snapshot_store, findings, _target(account_id), err=True)
     audit = _audit_report(snapshot_store, findings)
+    _require_provider(audit, AWS.name, "mcp")
     try:
-        scan = open_scan(
-            profile=profile,
-            region=region,
-            regions=list(audit.scan.locations),
-            expected_account_id=audit.scan.scope_id,
+        scan = open_session(
+            profile, region, list(audit.scan.locations), audit.scan.scope_id, err=True
         )
     except SessionError as exc:
         _abort(str(exc), EXIT_SESSION)
@@ -943,3 +988,12 @@ def mcp_command(
         audit, AWS.toolset(scan), log_path, rule_titles=rule_titles(), max_calls=max_calls
     )
     serve_stdio(build_server(session))
+
+
+for _name, _command in (
+    ("collect", collect_command),
+    ("scan", scan_command),
+    ("investigate", investigate_command),
+    ("mcp", mcp_command),
+):
+    _alias(_name, _command)

@@ -106,6 +106,10 @@ def evaluate_scan(
 ) -> tuple[ScanManifest, EvaluationReport]:
     """완료된 점검 폴더를 불러와 공급자의 룰로 판정한다. 스냅샷 해시를 대조한다."""
     manifest, snapshots = load_scan(scan_path)
+    if manifest.provider != provider.name:
+        raise ValueError(
+            f"점검의 공급자({manifest.provider})와 판정할 공급자({provider.name})가 다릅니다"
+        )
     result = evaluate(snapshots, settings, provider.rules)
     report = EvaluationReport(
         scan_id=manifest.scan_id,

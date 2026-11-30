@@ -45,7 +45,7 @@ uv run pytest -m lab             # 실습 계정 통합 테스트 (실제 AWS, �
 uv run pytest -m llm             # 실제 Claude API 확인 (비용 발생, ANTHROPIC_API_KEY 필요, 기본 실행에서 제외)
 uv run ruff check . && uv run ruff format .
 uv run mypy kompass
-uv run kompass scan --profile kompass-lab-audit --regions ap-northeast-2
+uv run kompass aws scan --profile kompass-lab-audit --regions ap-northeast-2
 ```
 
 ## 코드 규칙
