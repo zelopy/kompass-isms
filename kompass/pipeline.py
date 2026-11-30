@@ -1,11 +1,11 @@
 """점검 실행 흐름: 수집(collect) → 저장 → 판정(evaluate) → 결과 파일.
 
-CLI는 이 모듈을 호출하기만 한다. 판정은 룰만 하며(원칙 1), 결과 파일에는 어떤 스냅샷을 어떤
-기준값과 버전으로 판정했는지 함께 남긴다.
+CLI는 이 모듈을 호출하기만 한다. 공급자는 호출하는 쪽이 넘긴다 (ADR-057). 판정은 룰만 하며
+(원칙 1), 결과 파일에는 어떤 스냅샷을 어떤 기준값과 버전으로 판정했는지 함께 남긴다.
 """
 
 import os
-from collections.abc import Callable, Sequence
+from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass
 from datetime import UTC, datetime
 from importlib.metadata import version
@@ -24,19 +24,10 @@ from kompass.core.models import (
     Snapshot,
     Status,
 )
+from kompass.core.rules.engine import evaluate
 from kompass.core.snapshots import SnapshotStore, load_scan
-from kompass.providers.aws.collectors.backup import BackupCollector
-from kompass.providers.aws.collectors.base import Collector
-from kompass.providers.aws.collectors.cloudtrail import CloudTrailCollector
-from kompass.providers.aws.collectors.ec2 import Ec2Collector
-from kompass.providers.aws.collectors.elb import ElbCollector
-from kompass.providers.aws.collectors.guardduty import GuardDutyCollector
-from kompass.providers.aws.collectors.iam import IamCollector
-from kompass.providers.aws.collectors.logs import LogsCollector
-from kompass.providers.aws.collectors.rds import RdsCollector
-from kompass.providers.aws.collectors.s3 import S3Collector
-from kompass.providers.aws.rules.registry import evaluate
 from kompass.providers.aws.session import ScanContext
+from kompass.providers.base import Provider
 from kompass.reporters.html_reporter import render_html
 from kompass.reporters.json_reporter import render_json
 from kompass.reporters.markdown_reporter import render_markdown
@@ -44,29 +35,19 @@ from kompass.reporters.xlsx_reporter import render_evidence_xlsx, render_xlsx
 from kompass.standards.data import load_mappings
 from kompass.standards.mapper import build_report
 
-COLLECTORS: dict[str, Callable[[], Collector]] = {
-    "backup": BackupCollector,
-    "cloudtrail": CloudTrailCollector,
-    "ec2": Ec2Collector,
-    "elb": ElbCollector,
-    "guardduty": GuardDutyCollector,
-    "iam": IamCollector,
-    "logs": LogsCollector,
-    "rds": RdsCollector,
-    "s3": S3Collector,
-}
 FINDINGS_DIR = "findings"
 EXPLANATIONS_DIR = "explanations"
 INVESTIGATIONS_DIR = "investigations"
 EVIDENCE_REVIEWS_DIR = "evidence-reviews"
 SNAPSHOTS_DIR = "snapshots"
 
-# 보고서 형식 → (파일 확장자, 렌더러)
-REPORT_FORMATS: dict[str, tuple[str, Callable[[AuditReport], str | bytes]]] = {
+# 보고서 형식 → (파일 확장자, 렌더러). 렌더러는 보고서와 룰 ID → 제목을 받는다
+Renderer = Callable[[AuditReport, Mapping[str, str]], str | bytes]
+REPORT_FORMATS: dict[str, tuple[str, Renderer]] = {
     "md": (".md", render_markdown),
-    "xlsx": (".xlsx", render_xlsx),
-    "json": (".report.json", render_json),
-    "evidence": (".evidence.xlsx", render_evidence_xlsx),
+    "xlsx": (".xlsx", lambda report, _titles: render_xlsx(report)),
+    "json": (".report.json", lambda report, _titles: render_json(report)),
+    "evidence": (".evidence.xlsx", lambda report, _titles: render_evidence_xlsx(report)),
     "html": (".html", render_html),
 }
 
@@ -85,6 +66,7 @@ class CollectResult:
 
 
 def collect(
+    provider: Provider[ScanContext],
     scan: ScanContext,
     store: SnapshotStore,
     services: Sequence[str] | None = None,
@@ -95,14 +77,15 @@ def collect(
     세션 단계 실패(`SessionError`)가 나면 `scan.json`을 쓰지 않으므로 그 폴더는 미완료 점검으로
     남고 불러오지 않는다 (ADR-022).
     """
-    selected = list(services or COLLECTORS)
-    unknown = [s for s in selected if s not in COLLECTORS]
+    collectors = provider.collectors
+    selected = list(services or collectors)
+    unknown = [s for s in selected if s not in collectors]
     if unknown:
         raise ValueError(f"알 수 없는 서비스: {', '.join(unknown)}")
     writer = store.begin(scan)
     errors: dict[str, int] = {}
     for service in selected:
-        snapshot = COLLECTORS[service]().collect(scan)
+        snapshot = collectors[service]().collect(scan)
         writer.write(snapshot)
         errors[service] = len(snapshot.errors)
         if on_service is not None:
@@ -110,10 +93,12 @@ def collect(
     return CollectResult(scan_path=writer.finish(), errors_by_service=errors)
 
 
-def evaluate_scan(scan_path: Path, settings: Settings) -> tuple[ScanManifest, EvaluationReport]:
-    """완료된 점검 폴더를 불러와 판정한다. 스냅샷 해시를 대조한다."""
+def evaluate_scan(
+    provider: Provider[ScanContext], scan_path: Path, settings: Settings
+) -> tuple[ScanManifest, EvaluationReport]:
+    """완료된 점검 폴더를 불러와 공급자의 룰로 판정한다. 스냅샷 해시를 대조한다."""
     manifest, snapshots = load_scan(scan_path)
-    result = evaluate(snapshots, settings)
+    result = evaluate(snapshots, settings, provider.rules)
     report = EvaluationReport(
         scan_id=manifest.scan_id,
         account_id=manifest.account_id,
@@ -187,7 +172,12 @@ def make_report(store: SnapshotStore, findings_path: Path) -> AuditReport:
     return build_report(manifest, evaluation, load_mappings())
 
 
-def write_reports(report: AuditReport, formats: Sequence[str], out_dir: Path) -> list[Path]:
+def write_reports(
+    report: AuditReport,
+    formats: Sequence[str],
+    out_dir: Path,
+    rule_titles: Mapping[str, str],
+) -> list[Path]:
     unknown = [f for f in formats if f not in REPORT_FORMATS]
     if unknown:
         raise ValueError(f"알 수 없는 보고서 형식: {', '.join(unknown)}")
@@ -196,7 +186,7 @@ def write_reports(report: AuditReport, formats: Sequence[str], out_dir: Path) ->
     for name in dict.fromkeys(formats):
         suffix, render = REPORT_FORMATS[name]
         path = out_dir / f"{report.scan.scan_id}{suffix}"
-        content = render(report)
+        content = render(report, rule_titles)
         temp = path.with_name(path.name + ".tmp")
         if isinstance(content, bytes):
             temp.write_bytes(content)

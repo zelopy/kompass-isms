@@ -15,7 +15,7 @@
 
 import json
 from collections import defaultdict
-from collections.abc import Callable, Sequence
+from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass
 from datetime import UTC, datetime
 from importlib.resources import files
@@ -39,7 +39,6 @@ from kompass.interpreter.assessor import SYSTEM_PROMPT as ASSESS_SYSTEM_PROMPT
 from kompass.interpreter.assessor import assess_report, prepare_assessment
 from kompass.interpreter.llm import LLMError, LLMProvider, Usage, estimate_cost
 from kompass.interpreter.sources import SourceLookup, SourceScheme
-from kompass.providers.aws.rules.registry import RULES
 
 MAX_FINDINGS_PER_REQUEST = 30  # 이보다 많으면 앞의 것만 보내고 나머지 건수를 알린다
 MAX_ATTEMPTS = 2
@@ -48,8 +47,6 @@ _SUMMARY_TOKENS = 250  # 종합 평가 입력에 들어갈 룰별 해설 요약 
 SYSTEM_PROMPT = (
     files("kompass.interpreter").joinpath("explain_system.txt").read_text(encoding="utf-8").strip()
 )
-
-_RULES = {rule.id: rule for rule in RULES}
 
 
 @dataclass(frozen=True)
@@ -89,6 +86,7 @@ def explain_report(
     provider: LLMProvider,
     lookup: SourceLookup,
     *,
+    rule_titles: Mapping[str, str],
     effort: str,
     on_progress: Callable[[str], None] | None = None,
     assess: bool = True,
@@ -104,7 +102,7 @@ def explain_report(
             on_progress(group.rule_id)
         keys = tuple(f.key for f in group.findings)
         try:
-            explanation, usages = _explain_group(group, provider, lookup, names)
+            explanation, usages = _explain_group(group, provider, lookup, names, rule_titles)
         except (LLMError, MaskingError) as exc:
             failures.append(
                 ExplanationFailure(rule_id=group.rule_id, finding_keys=keys, error=str(exc))
@@ -121,7 +119,7 @@ def explain_report(
         if on_progress:
             on_progress("종합 평가")
         try:
-            assessment, usages = assess_report(report, explanations, provider, names)
+            assessment, usages = assess_report(report, explanations, provider, names, rule_titles)
         except (LLMError, MaskingError) as exc:
             assessment_failure = str(exc)
         else:
@@ -147,7 +145,11 @@ def explain_report(
 
 
 def reassess_report(
-    report: AuditReport, existing: ExplanationReport, provider: LLMProvider
+    report: AuditReport,
+    existing: ExplanationReport,
+    provider: LLMProvider,
+    *,
+    rule_titles: Mapping[str, str],
 ) -> ExplanationReport:
     """저장된 룰별 해설은 그대로 두고 종합 위험 평가만 다시 만든다 (`--assessment-only`).
 
@@ -164,7 +166,7 @@ def reassess_report(
     failure: str | None = None
     try:
         assessment, usages = assess_report(
-            report, existing.explanations, provider, report_names(report)
+            report, existing.explanations, provider, report_names(report), rule_titles
         )
     except (LLMError, MaskingError) as exc:
         failure = str(exc)
@@ -189,9 +191,11 @@ def estimate_assessment(
     explanations: Sequence[RuleExplanation],
     provider: LLMProvider,
     output_tokens: int = 4000,
+    *,
+    rule_titles: Mapping[str, str],
 ) -> ExplanationEstimate:
     """종합 평가 1회의 예상 비용. 마스킹 검증에 실패하면 MaskingError (보내지 않는다)."""
-    prepared = prepare_assessment(report, explanations, report_names(report))
+    prepared = prepare_assessment(report, explanations, report_names(report), rule_titles)
     input_tokens = provider.count_input_tokens(
         ASSESS_SYSTEM_PROMPT, prepared.prompt, RiskAssessmentDraft
     )
@@ -210,6 +214,8 @@ def estimate_explanation(
     lookup: SourceLookup,
     output_tokens_per_rule: int = 4000,
     assess: bool = True,
+    *,
+    rule_titles: Mapping[str, str],
 ) -> ExplanationEstimate:
     """해설 요청을 보내지 않고 입력 토큰을 세어 비용을 어림한다 (재시도는 셈하지 않는다).
 
@@ -221,7 +227,7 @@ def estimate_explanation(
     groups = select_groups(report)
     for group in groups:
         try:
-            prompts.append(prepare_request(group, lookup, names).prompt)
+            prompts.append(prepare_request(group, lookup, names, rule_titles).prompt)
         except MaskingError:
             blocked.append(group.rule_id)
     input_tokens = sum(
@@ -232,7 +238,7 @@ def estimate_explanation(
     if assess and prompts:
         # 종합 평가 1회. 룰별 해설 요약이 아직 없으므로 요약 없이 센다
         try:
-            prepared = prepare_assessment(report, [], names)
+            prepared = prepare_assessment(report, [], names, rule_titles)
         except MaskingError:
             blocked.append("종합 평가")
         else:
@@ -254,9 +260,13 @@ def estimate_explanation(
 
 
 def _explain_group(
-    group: RuleGroup, provider: LLMProvider, lookup: SourceLookup, names: tuple[str, ...]
+    group: RuleGroup,
+    provider: LLMProvider,
+    lookup: SourceLookup,
+    names: tuple[str, ...],
+    rule_titles: Mapping[str, str],
 ) -> tuple[RuleExplanation, list[tuple[str, Usage]]]:
-    prepared = prepare_request(group, lookup, names)
+    prepared = prepare_request(group, lookup, names, rule_titles)
     prompt = prepared.prompt
     usages: list[tuple[str, Usage]] = []
     fallback_used = False
@@ -302,7 +312,10 @@ def report_names(report: AuditReport) -> tuple[str, ...]:
 
 
 def prepare_request(
-    group: RuleGroup, lookup: SourceLookup, names: tuple[str, ...]
+    group: RuleGroup,
+    lookup: SourceLookup,
+    names: tuple[str, ...],
+    rule_titles: Mapping[str, str],
 ) -> PreparedRequest:
     shown = group.findings[:MAX_FINDINGS_PER_REQUEST]
     raw = [_raw(f) for f in shown]
@@ -323,11 +336,10 @@ def prepare_request(
                 {"scheme": scheme, "code": code, "title": entry.title, "text": entry.text}
             )
 
-    rule = _RULES.get(group.rule_id)
     payload = {
         "rule": {
             "id": group.rule_id,
-            "title": rule.title if rule else group.rule_id,
+            "title": rule_titles.get(group.rule_id, group.rule_id),
             "severity": group.findings[0].severity.value,
         },
         "findings": masked,

@@ -9,7 +9,8 @@ from pathlib import Path
 from kompass.agent.mcp_server import McpSession, build_server, serve_stdio
 from kompass.providers.aws.guard import read_only_session
 from kompass.providers.aws.session import ScanContext
-from kompass.providers.aws.tools import ToolContext
+from kompass.providers.aws.tools import AwsToolset, ToolContext
+from kompass.providers.registry import rule_titles
 from tests.reporters.sample import ACCOUNT, DEFAULT
 
 if __name__ == "__main__":
@@ -23,4 +24,10 @@ if __name__ == "__main__":
         enabled_regions=("ap-northeast-2",),
     )
     print("stdio 서버 시작", file=sys.stderr)
-    serve_stdio(build_server(McpSession(DEFAULT, ToolContext(scan), Path(sys.argv[1]))))
+    serve_stdio(
+        build_server(
+            McpSession(
+                DEFAULT, AwsToolset(ToolContext(scan)), Path(sys.argv[1]), rule_titles=rule_titles()
+            )
+        )
+    )

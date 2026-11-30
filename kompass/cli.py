@@ -41,6 +41,7 @@ from kompass.agent.mcp_server import (
 )
 from kompass.agent.toolbox import DEFAULT_MAX_CALLS
 from kompass.config import ConfigError, LlmSettings, Settings, load_settings
+from kompass.core.guard import ReadOnlyViolation
 from kompass.core.masking import MaskingError, load_terms
 from kompass.core.models import AuditReport, EvaluationReport, Snapshot, Status
 from kompass.core.snapshots import (
@@ -64,7 +65,6 @@ from kompass.interpreter.explainer import (
 from kompass.interpreter.llm import PRICES, ClaudeProvider, LLMError, LLMProvider
 from kompass.interpreter.sources import SourceIndexError, SourceLookup, load_index
 from kompass.pipeline import (
-    COLLECTORS,
     attach_evidence_reviews,
     attach_explanations,
     attach_investigations,
@@ -82,9 +82,8 @@ from kompass.pipeline import (
     write_report,
     write_reports,
 )
-from kompass.providers.aws.guard import ReadOnlyViolation
 from kompass.providers.aws.session import ScanContext, SessionError, open_scan
-from kompass.providers.aws.tools import ToolContext
+from kompass.providers.registry import AWS, rule_titles
 from kompass.reporters._format import evidence_summary
 from kompass.standards.data import load_mappings
 
@@ -173,7 +172,9 @@ AccountOption = typer.Option(
     None, "--account-id", help="점검 대상 계정 ID. 실제 계정이 다르면 중단합니다."
 )
 ServiceOption = typer.Option(
-    None, "--service", help=f"수집할 서비스 ({', '.join(COLLECTORS)}). 여러 번 지정. 없으면 전체."
+    None,
+    "--service",
+    help=f"수집할 서비스 ({', '.join(AWS.collectors)}). 여러 번 지정. 없으면 전체.",
 )
 StoreOption = typer.Option(
     None,
@@ -227,7 +228,7 @@ def _collect(scan: ScanContext, store: SnapshotStore, services: list[str] | None
         typer.echo(f"  수집 {service}: 수집 실패 {len(snapshot.errors)}건")
 
     try:
-        result = collect(scan, store, services, on_service=report)
+        result = collect(AWS, scan, store, services, on_service=report)
     except SessionError as exc:
         _abort(str(exc), EXIT_SESSION)
     except ValueError as exc:
@@ -255,7 +256,7 @@ def _evaluate(
 ) -> tuple[Path, bool]:
     """판정해 결과 파일을 쓴다. (결과 파일 경로, `--fail-on` 기준 해당 여부)를 돌려준다."""
     try:
-        _, report = evaluate_scan(scan_path, settings)
+        _, report = evaluate_scan(AWS, scan_path, settings)
     except (IncompleteScanError, SnapshotIntegrityError, FileNotFoundError) as exc:
         _abort(str(exc), EXIT_SNAPSHOT)
     path = write_report(report, output or default_findings_path(store, report))
@@ -276,7 +277,9 @@ def _reports(store: SnapshotStore, findings_path: Path, formats: list[ReportForm
     for message in (warning, investigation_warning, review_warning):
         if message:
             typer.echo(f"경고: {message}", err=True)
-    paths = write_reports(report, [f.value for f in formats], default_reports_dir(store, report))
+    paths = write_reports(
+        report, [f.value for f in formats], default_reports_dir(store, report), rule_titles()
+    )
     for path in paths:
         typer.echo(f"보고서: {path}")
     return paths
@@ -457,7 +460,10 @@ def evidence_command(
     if any(not g.verified for g in report.evidence_requests):
         typer.echo("참고: 요청 문구는 원문 대조 확인 전 초안입니다.")
     paths = write_reports(
-        report, [ReportFormat.EVIDENCE.value], default_reports_dir(snapshot_store, report)
+        report,
+        [ReportFormat.EVIDENCE.value],
+        default_reports_dir(snapshot_store, report),
+        rule_titles(),
     )
     for path in paths:
         typer.echo(f"요청서: {path}")
@@ -515,7 +521,9 @@ def explain_command(
         return
     try:
         provider = make_provider(settings.llm)
-        estimate = estimate_explanation(audit, provider, lookup, assess=not no_assessment)
+        estimate = estimate_explanation(
+            audit, provider, lookup, assess=not no_assessment, rule_titles=rule_titles()
+        )
     except LLMError as exc:
         _abort(str(exc), EXIT_USAGE)
     if estimate.blocked:
@@ -547,6 +555,7 @@ def explain_command(
         audit,
         provider,
         lookup,
+        rule_titles=rule_titles(),
         effort=settings.llm.effort,
         assess=not no_assessment,
         on_progress=lambda rule_id: typer.echo(f"  해설 {rule_id}"),
@@ -605,7 +614,9 @@ def _reassess(
         _abort("저장된 룰별 해설이 없어 종합 평가를 만들 수 없습니다", EXIT_USAGE)
     try:
         provider = make_provider(settings.llm)
-        estimate = estimate_assessment(audit, existing.explanations, provider)
+        estimate = estimate_assessment(
+            audit, existing.explanations, provider, rule_titles=rule_titles()
+        )
     except LLMError as exc:
         _abort(str(exc), EXIT_USAGE)
     except MaskingError as exc:
@@ -625,7 +636,7 @@ def _reassess(
     if not yes and not typer.confirm("종합 평가를 요청하시겠습니까?"):
         typer.echo("취소했습니다.")
         return
-    result = reassess_report(audit, existing, provider)
+    result = reassess_report(audit, existing, provider, rule_titles=rule_titles())
     path = write_report(result, default_explanations_path(store, result.account_id, result.scan_id))
     if result.assessment is None:
         typer.echo(f"경고: 종합 평가 실패: {result.assessment_failure}", err=True)
@@ -712,7 +723,8 @@ def investigate_command(
         result = investigate_report(
             audit,
             provider,
-            ToolContext(scan),
+            AWS.toolset(scan),
+            rule_titles=rule_titles(),
             effort=settings.llm.effort,
             max_calls=max_calls,
             max_iterations=DEFAULT_MAX_ITERATIONS,
@@ -921,5 +933,7 @@ def mcp_command(
     log_path = default_log_path(snapshot_store.root, audit)
     typer.echo(f"MCP 서버: 계정 {scan.account_id}, 점검 {audit.scan.scan_id}", err=True)
     typer.echo(f"호출 로그: {log_path}", err=True)
-    session = McpSession(audit, ToolContext(scan), log_path, max_calls=max_calls)
+    session = McpSession(
+        audit, AWS.toolset(scan), log_path, rule_titles=rule_titles(), max_calls=max_calls
+    )
     serve_stdio(build_server(session))

@@ -24,14 +24,22 @@ kompass-isms/
 │   ├── pipeline.py          # 수집 → 저장 → 판정 → 결과 파일 (공급자를 고르는 곳)
 │   ├── core/                # 공급자를 모르는 공용 코드 (ADR-057)
 │   │   ├── models.py        # 공용 pydantic 모델
-│   │   ├── rules/base.py    # BaseRule, 수집 오류 조회, 날짜 파싱
+│   │   ├── rules/
+│   │   │   ├── base.py      # BaseRule, 수집 오류 조회, 날짜 파싱
+│   │   │   └── engine.py    # 룰 실행기 (실행할 룰은 호출하는 쪽이 넘김)
+│   │   ├── collect.py       # Collector 인터페이스
+│   │   ├── guard.py         # ReadOnlyViolation (모든 공급자 가드가 같은 예외를 냄)
 │   │   ├── snapshots.py     # 점검 폴더 저장·불러오기·해시 대조
 │   │   └── masking.py       # LLM 전송 전 마스킹·전송 직전 검사
 │   ├── providers/           # 클라우드 공급자별 구현. 공급자끼리 서로 import하지 않는다 (ADR-057)
+│   │   ├── base.py          # Provider 인터페이스 (이름, collector, 룰, 조사 도구)
+│   │   ├── registry.py      # 공급자 목록, 룰 ID → 제목 (cli·pipeline만 씀)
 │   │   └── aws/
+│   │       ├── provider.py  # AwsProvider, collector 목록
 │   │       ├── session.py   # 세션, 리전
 │   │       ├── guard.py     # 읽기 전용 가드
 │   │       ├── tools.py     # 목적별 읽기 전용 조사 도구 (가드가 걸린 점검 세션만 사용)
+│   │       ├── cli_check.py # 해설 평가용 AWS CLI 명령 검사 (botocore 모델)
 │   │       ├── collectors/  # 서비스마다 하나 (아래는 수집 대상)
 │   │       │   ├── base.py
 │   │       │   ├── iam.py
@@ -44,7 +52,7 @@ kompass-isms/
 │   │       │   ├── guardduty.py   # 탐지기, GuardDuty 알림 규칙 (ADR-041)
 │   │       │   └── backup.py      # AWS Backup 계획·선택·보호 리소스 (ADR-054)
 │   │       └── rules/
-│   │           ├── registry.py    # 룰 목록과 실행기
+│   │           ├── registry.py    # AWS 룰 목록 (순서가 finding 순서)
 │   │           └── <서비스>/       # collector와 같은 이름, 룰 하나 = 파일 하나
 │   ├── standards/           # 기준 데이터와 매핑 (공급자 공통)
 │   │   ├── kisa_items.yaml  # KISA 항목 속성 (중요도, 분류, ISMS-P 후보)
@@ -68,6 +76,7 @@ kompass-isms/
 │   │   └── html/            # 뷰어 템플릿·viewer.js·viewer.css (패키지 데이터)
 │   ├── demo.py              # 공개 데모용 가공 보고서 (ADR-055)
 │   ├── agent/               # 추가 조사, MCP 서버 (ADR-035). 조사 도구는 공급자 패키지에 있다
+│   │   ├── tooling.py       # 조사 도구 인터페이스 (Toolset, ToolResult, 입력 검사)
 │   │   ├── toolbox.py       # 마스킹 다리·도구 호출 예산·호출 기록 (T1, T2, …)
 │   │   ├── investigator.py  # 룰별 추가 조사·사실↔호출 검증 (investigate_system.txt)
 │   │   ├── mcp_server.py    # 판정 결과·조사 도구를 MCP 서버(stdio)로 노출 (ADR-038)
@@ -81,7 +90,11 @@ kompass-isms/
 └── docs/
 ```
 
-ADR-057의 공급자 분리는 단계적으로 진행 중이다. 지금은 파일 위치만 옮긴 상태다. 공용 코드 일부가 아직 AWS 모듈을 직접 import한다: 룰 제목을 찾으려고 AWS 룰 목록을 읽는 곳(`interpreter/explainer.py`·`assessor.py`, `reporters/_format.py`, `agent/investigator.py`·`mcp_server.py`), AWS 세션·조사 도구를 쓰는 곳(`core/snapshots.py`, `agent/toolbox.py`). 실행기·매핑 데이터·마스킹 패턴도 공급자별로 나뉘지 않았다. 진행 상황은 `docs/PLAN.md`의 "클라우드 공급자별 구조 전환"을 따른다.
+공급자 경계 (ADR-057):
+
+- 공용 코드는 공급자 패키지·레지스트리와 클라우드 SDK를 import하지 않는다. 공급자 패키지끼리도 서로 import하지 않는다. 공급자를 고르는 곳은 `cli.py`, `pipeline.py`, `providers/registry.py`뿐이다. `tests/test_boundaries.py`가 함수 안·`TYPE_CHECKING`·`importlib` import까지 검사한다.
+- 공용 코드가 공급자 정보를 써야 하면 고르는 곳이 인자로 넘긴다. 룰 제목(`rule_titles`, 룰 ID → 제목)은 해설·종합 평가·추가 조사·MCP 서버·Markdown·HTML 리포터의 필수 인자다. 제목을 못 찾으면 룰 ID나 빈 문자열로 대체하는 코드라서, 기본값을 두면 연결을 빠뜨려도 오류 없이 제목만 사라진다.
+- 남은 위반은 `core/snapshots.py`가 AWS `ScanContext`를 쓰는 것 하나이며 스키마 v2(4단계)에서 해소한다. 커버리지·매핑 데이터·마스킹 패턴은 아직 공급자별로 나뉘지 않았다. 진행 상황은 `docs/PLAN.md`의 "클라우드 공급자별 구조 전환"을 따른다.
 
 ## 핵심 모델
 
@@ -163,9 +176,15 @@ FAIL > ERROR > REVIEW > PASS > N/A
 ## 인터페이스
 
 ```python
-class Collector(Protocol):
+class Provider[S](Protocol):  # providers/base.py. S는 공급자의 점검 세션 정보 (AWS는 ScanContext)
+    name: str
+    collectors: Mapping[str, Callable[[], Collector[S]]]  # 순서가 수집 순서
+    rules: Sequence[BaseRule]  # 순서가 finding 순서
+    def toolset(self, scan: S) -> Toolset: ...  # agent/tooling.py
+
+class Collector[S](Protocol):  # core/collect.py
     service: str
-    def collect(self, scan: ScanContext) -> Snapshot: ...  # providers/aws/session.py
+    def collect(self, scan: S) -> Snapshot: ...
 
 class Rule(Protocol):
     id: str
@@ -186,7 +205,7 @@ class Rule(Protocol):
 - 룰은 하나의 서비스 스냅샷만 입력으로 받는다. 여러 서비스를 엮는 판단은 Interpreter나 Agent의 몫이다.
 - 룰은 스냅샷의 `errors`를 확인해서, 필요한 데이터 수집이 실패했으면 `ERROR` finding을 낸다.
 - 점검 대상 리소스가 없으면 `NOT_APPLICABLE` finding 하나를 낸다.
-- 실행기(`providers/aws/rules/registry.py`)의 규칙 (ADR-023)
+- 실행기(`core/rules/engine.py`)의 규칙 (ADR-023). 실행할 룰은 점검한 공급자의 `rules`다
   - 스냅샷이 없는 서비스의 룰은 실행하지 않고 "건너뛴 룰"로 따로 돌려준다. PASS가 아니며, 해당 항목은 집계에서 "점검하지 않음"이 된다.
   - 룰은 항상 finding을 하나 이상 내야 하고, 자기 ID의 finding만 내야 한다. 어기면 실행을 중단한다.
   - 룰 코드의 예외는 잡지 않는다. 버그를 ERROR finding으로 숨기지 않는다.

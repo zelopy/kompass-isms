@@ -18,8 +18,8 @@ from kompass.providers.aws.tools import (
     ToolResult,
     call_tool,
 )
-from tests.agent.conftest import ACCOUNT, REGION
-from tests.agent.conftest import admin as _admin
+from tests.providers.aws.tool_context import ACCOUNT, REGION
+from tests.providers.aws.tool_context import admin as _admin
 
 # --- 도구 목록 ---
 

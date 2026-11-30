@@ -4,9 +4,8 @@
 골라 돌려주고, 결과에 새로 나온 이름(버킷·사용자·그룹·정책·설명 등)을 `names`로 따로 알린다.
 마스킹 다리는 이 이름을 치환표에 더한 뒤 결과를 가려서 LLM에 보낸다 (원칙 5).
 
-- 입력이 잘못되면 `ToolInputError` (LLM에 알려 고치게 한다)
-- AWS 오류(권한 없음, 없는 리소스 등)는 결과의 `error`로 돌려준다 (예외 아님)
-- 읽기 전용 가드 위반(`ReadOnlyViolation`)은 도구의 버그이므로 그대로 올린다
+오류 처리 규칙은 공용 인터페이스(`kompass.agent.tooling`)와 같다. AWS 오류(`ClientError`·
+`BotoCoreError`)는 결과의 `error`로 바꾼다.
 """
 
 import json
@@ -17,21 +16,14 @@ from typing import Any
 
 from botocore.exceptions import BotoCoreError, ClientError
 
+from kompass.agent.tooling import ToolInputError as ToolInputError
+from kompass.agent.tooling import ToolResult as ToolResult
+from kompass.agent.tooling import check_input
 from kompass.providers.aws.session import ScanContext
 
 MAX_ITEMS = 50  # 목록 결과의 상한. 넘으면 앞의 것만 돌려주고 truncated를 표시한다
 MAX_EVENTS = 50
 MAX_SIMULATED_ACTIONS = 10
-
-
-class ToolInputError(ValueError):
-    """도구 입력이 잘못되었다."""
-
-
-@dataclass(frozen=True)
-class ToolResult:
-    data: dict[str, Any]  # 원본 값 (마스킹 전)
-    names: tuple[str, ...] = ()  # 결과에 새로 나온 이름 (마스킹 다리가 치환표에 더한다)
 
 
 @dataclass
@@ -70,7 +62,7 @@ def call_tool(context: ToolContext, name: str, arguments: dict[str, Any]) -> Too
     tool = TOOLS_BY_NAME.get(name)
     if tool is None:
         raise ToolInputError(f"없는 도구: {name}")
-    _check_input(tool.input_schema, arguments)
+    check_input(tool.input_schema, arguments)
     try:
         return tool.run(context, arguments)
     except ClientError as exc:
@@ -80,23 +72,6 @@ def call_tool(context: ToolContext, name: str, arguments: dict[str, Any]) -> Too
         )
     except BotoCoreError as exc:
         return ToolResult({"error": type(exc).__name__, "message": str(exc)})
-
-
-def _check_input(schema: dict[str, Any], arguments: dict[str, Any]) -> None:
-    """필수 키, 알 수 없는 키, 기본 타입만 확인한다 (JSON 스키마 라이브러리 없이)."""
-    properties: dict[str, Any] = schema.get("properties", {})
-    missing = [key for key in schema.get("required", []) if key not in arguments]
-    unknown = [key for key in arguments if key not in properties]
-    if missing or unknown:
-        raise ToolInputError(f"입력 오류: 빠진 값 {missing}, 알 수 없는 값 {unknown}")
-    types = {"string": str, "integer": int, "array": list, "boolean": bool}
-    for key, value in arguments.items():
-        expected = types.get(properties[key].get("type", ""))
-        if expected and not isinstance(value, expected):
-            raise ToolInputError(f"입력 오류: {key}는 {properties[key]['type']}이어야 함")
-        allowed = properties[key].get("enum")
-        if allowed and value not in allowed:
-            raise ToolInputError(f"입력 오류: {key}는 {allowed} 중 하나여야 함")
 
 
 def _missing(exc: ClientError, *codes: str) -> bool:
@@ -674,3 +649,17 @@ TOOLS: tuple[Tool, ...] = (
     ),
 )
 TOOLS_BY_NAME = {tool.name: tool for tool in TOOLS}
+
+
+@dataclass(frozen=True)
+class AwsToolset:
+    """점검 세션 하나에 묶인 AWS 조사 도구 모음 (`kompass.agent.tooling.Toolset`)."""
+
+    context: ToolContext
+
+    @property
+    def tools(self) -> tuple[Tool, ...]:
+        return TOOLS
+
+    def call(self, name: str, arguments: dict[str, Any]) -> ToolResult:
+        return call_tool(self.context, name, arguments)

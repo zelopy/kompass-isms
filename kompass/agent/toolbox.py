@@ -3,7 +3,7 @@
 LLM은 자리표시자만 보고, AWS는 원래 값만 받는다.
 1. LLM이 보낸 입력의 자리표시자를 원래 값으로 바꾼다. 마스커가 만들지 않은 자리표시자
    (지어낸 식별자)가 있으면 호출하지 않는다.
-2. 읽기 전용 도구를 실행한다 (`call_tool`, 가드가 걸린 점검 세션).
+2. 읽기 전용 도구를 실행한다 (`Toolset.call`, 가드가 걸린 점검 세션).
 3. 결과에 새로 나온 이름을 치환표에 더하고 결과를 가린다. 전송 직전 검사에 걸리면 결과 대신
    차단 사실만 돌려준다 (fail closed).
 4. 호출마다 ID(`T1`, `T2`, …)를 붙여 기록한다. 조사 결과의 사실은 이 ID로 근거를 가리킨다.
@@ -19,10 +19,10 @@ from functools import partial
 from typing import Any
 
 from kompass.agent.llm import AgentTool
+from kompass.agent.tooling import ToolInputError, Toolset
+from kompass.core.guard import ReadOnlyViolation
 from kompass.core.masking import Masker, MaskingError
 from kompass.core.models import AgentToolCall
-from kompass.providers.aws.guard import ReadOnlyViolation
-from kompass.providers.aws.tools import TOOLS, ToolContext, ToolInputError, call_tool
 
 DEFAULT_MAX_CALLS = 15
 
@@ -30,12 +30,12 @@ DEFAULT_MAX_CALLS = 15
 class InvestigationToolbox:
     def __init__(
         self,
-        context: ToolContext,
+        toolset: Toolset,
         masker: Masker,
         resources: Sequence[str] = (),
         max_calls: int = DEFAULT_MAX_CALLS,
     ) -> None:
-        self.context = context
+        self.toolset = toolset
         self.masker = masker
         self.resources = list(resources)  # 결과에 그대로 남으면 안 되는 원본 리소스 값
         self.max_calls = max_calls
@@ -45,7 +45,7 @@ class InvestigationToolbox:
     def agent_tools(self) -> list[AgentTool]:
         return [
             AgentTool(tool.name, tool.description, tool.input_schema, partial(self.call, tool.name))
-            for tool in TOOLS
+            for tool in self.toolset.tools
         ]
 
     def call(self, name: str, arguments: dict[str, Any]) -> str:
@@ -100,7 +100,7 @@ class InvestigationToolbox:
 
     def _run(self, name: str, raw: dict[str, Any]) -> tuple[dict[str, Any], tuple[str, ...]]:
         try:
-            result = call_tool(self.context, name, raw)
+            result = self.toolset.call(name, raw)
         except ToolInputError as exc:
             return {"error": "InvalidInput", "message": str(exc)}, ()
         except ReadOnlyViolation as exc:

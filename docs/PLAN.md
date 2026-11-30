@@ -163,18 +163,18 @@
   - [x] CLAUDE.md 갱신: 원칙 2·5 공급자 일반화, 공급자 경계 규칙 (2026-11-30, 사용자 확인)
   - [x] 이동만 하는 커밋: AWS 코드 → `providers/aws/`, 공용 코드 → `core/`·`standards/`, import 경로만 수정 (2026-11-30). CLAUDE.md·ARCHITECTURE.md·RULES.md 경로 갱신. 파일을 쪼개지 않았으므로 레지스트리(룰 목록+실행기), `collectors/base.py`, 마스킹 패턴, `config.py`는 통째로 옮기거나 그대로 둠. 데모는 매핑 파일 주석 경로가 바뀌어 `mapping_digest`만 달라짐
   - [x] 경계 정리 세부 검토와 AWS 동작 영향 검토 (2026-11-30, ADR-057 "경계 정리 세부")
-  - [ ] 경계 정리 (3단계, 출력 바이트 동일)
-    - [ ] 바꾸기 전 출력 저장: 가공 데이터로 findings.json, 보고서 4종, 해설·종합 평가·추가 조사 LLM 전송 내용, MCP 도구 목록, CLI 도움말
-    - [ ] import 방향 규칙 테스트 (함수 안·`TYPE_CHECKING`·`importlib` 포함, SDK 목록, 룰 ID 유일·접두사), 알려진 위반 목록(줄어들기만 함)
-    - [ ] `ReadOnlyViolation`을 `core/guard.py`로 (클래스 하나, AWS 가드가 다시 내보냄)
-    - [ ] 룰 실행기·collector 인터페이스를 `core`로, AWS 레지스트리에는 룰 목록만 (순서 유지)
-    - [ ] `Provider` 프로토콜(이름·collector·룰·조사 도구)과 `providers/registry.py`, 룰 카탈로그
-    - [ ] 룰 카탈로그를 필수 인자로: explainer·assessor·리포터·investigator·MCP 서버, `build_demo.py`·평가 실행기 호출부
-    - [ ] 조사 도구 공용 틀을 `agent/`로, `tests/agent/test_tools.py`와 픽스처를 `tests/providers/aws/`로
-    - [ ] 평가 채점기의 AWS CLI 검증기(botocore)를 `providers/aws/`로, 필수 인자로 넘김
-    - [ ] 바뀐 뒤 출력 비교 (차이 0), 공개 데모 동일, 남은 위반은 `core/snapshots.py`뿐
+  - [x] 경계 정리 (3단계, 출력 바이트 동일) (2026-11-30)
+    - [x] 바꾸기 전 출력 저장: 가공 데이터로 findings.json, 보고서 4종, 해설·종합 평가·추가 조사 LLM 전송 내용, MCP 도구 목록, CLI 도움말
+    - [x] import 방향 규칙 테스트 (함수 안·`TYPE_CHECKING`·`importlib` 포함, SDK 목록, 룰 ID 유일·접두사), 알려진 위반 목록(줄어들기만 함)
+    - [x] `ReadOnlyViolation`을 `core/guard.py`로 (클래스 하나, AWS 가드가 다시 내보냄)
+    - [x] 룰 실행기·collector 인터페이스를 `core`로, AWS 레지스트리에는 룰 목록만 (순서 유지)
+    - [x] `Provider` 프로토콜(이름·collector·룰·조사 도구)과 `providers/registry.py`, 룰 카탈로그(룰 ID → 제목 `rule_titles`)
+    - [x] 룰 카탈로그를 필수 인자로: explainer·assessor·리포터·investigator·MCP 서버, `build_demo.py`·평가 실행기 호출부
+    - [x] 조사 도구 공용 틀을 `agent/`로 (`agent/tooling.py`의 `Toolset`, AWS는 `AwsToolset`), `tests/agent/test_tools.py`와 픽스처를 `tests/providers/aws/`로
+    - [x] 평가 채점기의 AWS CLI 검증기(botocore)를 `providers/aws/cli_check.py`로, 필수 인자로 넘김
+    - [x] 바뀐 뒤 출력 비교 (78개 파일 차이 0), 공개 데모 동일, 남은 위반은 `core/snapshots.py`뿐
     - [ ] 사용자: 실습 계정 점검 전후 findings.json 비교 (점검 ID·시각 제외)
-    - 남은 위반 (이동 시점, 8곳): 룰 제목 조회로 AWS 룰 목록을 읽는 `interpreter/explainer.py`·`assessor.py`, `reporters/_format.py`, `agent/investigator.py`·`mcp_server.py`. AWS 세션·도구를 쓰는 `core/snapshots.py`, `agent/toolbox.py`. botocore를 쓰는 `evals/grader.py`
+    - 위반 (이동 시점, 8곳, 3단계에서 7곳 해소): 룰 제목 조회로 AWS 룰 목록을 읽는 `interpreter/explainer.py`·`assessor.py`, `reporters/_format.py`, `agent/investigator.py`·`mcp_server.py`. AWS 세션·도구를 쓰는 `core/snapshots.py`, `agent/toolbox.py`. botocore를 쓰는 `evals/grader.py`
   - [ ] 스키마 v2와 CLI (4단계)
     - [ ] `provider`·`scope_id` 스키마, v1 읽기 호환 (기한 없음)
     - [ ] 저장 경로 `reports/<provider>-<scope_id>/`, 기존 경로 함께 찾기, 판정·해설·조사·증적 검토 경로를 한 함수에서

@@ -644,7 +644,7 @@
     - 공급자별 섹션 모델은 `providers/<공급자>/settings.py`에 두고, `llm` 등 공용 섹션은 `kompass/config.py`에 남긴다. 판정 결과에 남기는 기준값(`settings`)은 점검한 공급자의 것과 공용 섹션만이다.
   - 문구. LLM 시스템 프롬프트의 "AWS"는 공급자 라벨로 바꾼다. 보고서 라벨("계정", "점검 리전 (EC2·VPC)", "AWS CLI")은 공급자 라벨에서 받는다. 공급자를 바꾸지 않는 한 AWS 보고서 문구는 지금과 같다.
   - 경계 정리(3단계) 세부 (2026-11-30 검토 보충).
-    - 룰 카탈로그: 공용 코드 5곳(`interpreter/explainer.py`·`assessor.py`, `reporters/_format.py`, `agent/investigator.py`·`mcp_server.py`)은 룰 제목·심각도를 찾으려고 AWS 룰 목록을 읽는다. 룰 ID가 모든 공급자에서 유일하므로, 레지스트리가 모든 공급자의 룰을 ID로 찾는 카탈로그를 만들고 `cli`·`pipeline`이 인자로 넘긴다. 이 인자는 기본값 없는 필수 인자다. 제목을 못 찾으면 룰 ID나 빈 문자열로 대체하는 코드라서, 기본값을 두면 연결을 빠뜨려도 오류 없이 제목만 사라진다.
+    - 룰 카탈로그: 공용 코드 5곳(`interpreter/explainer.py`·`assessor.py`, `reporters/_format.py`, `agent/investigator.py`·`mcp_server.py`)은 룰 제목·심각도를 찾으려고 AWS 룰 목록을 읽는다. 룰 ID가 모든 공급자에서 유일하므로, 레지스트리가 모든 공급자의 룰을 ID로 찾는 카탈로그를 만들고 `cli`·`pipeline`이 인자로 넘긴다. 이 인자는 기본값 없는 필수 인자다. 제목을 못 찾으면 룰 ID나 빈 문자열로 대체하는 코드라서, 기본값을 두면 연결을 빠뜨려도 오류 없이 제목만 사라진다. 구현 (2026-11-30): 공용 코드가 쓰는 룰 정보는 제목뿐이라 카탈로그는 룰 ID → 제목 매핑(`rule_titles`)이다. 레지스트리의 `rule_titles()`가 공급자 순서·룰 순서대로 만들고, 공급자 사이에 ID가 겹치면 ValueError.
     - 읽기 전용 가드 예외: `ReadOnlyViolation`은 `core/guard.py`에 하나만 두고, AWS 가드는 그 클래스를 가져와 내보낸다. 클래스가 둘이 되면 `agent/toolbox.py`의 `except ReadOnlyViolation`이 놓치고 바로 아래 `except Exception`이 "도구 실행 실패"로 받아, 가드 위반을 감춘 채 조사가 계속된다 (원칙 2).
     - 조사 도구: `Tool`·`ToolResult`·`ToolInputError`·`call_tool`·입력 검사는 `agent/`로, AWS 도구 12개 구현과 `ToolContext`는 `providers/aws/tools.py`에 둔다. 도구 목록 순서(LLM·MCP 클라이언트에 보이는 순서)는 지금과 같다.
     - collector와 실행기: "점검 대상을 받아 스냅샷을 돌려주는" collector 인터페이스와 룰 실행기(`evaluate`)를 `core`로 옮기고, AWS 레지스트리에는 룰 목록만 남긴다. 룰·collector 순서는 지금과 같다 (finding 순서, `--service` 도움말).
@@ -652,6 +652,7 @@
     - `Provider` 프로토콜은 지금 쓰는 것만 둔다: 이름, collector 목록, 룰 목록, 조사 도구. 커버리지·식별자 체계·기준값은 그것을 쓰는 단계에서 더한다. `AwsProvider`가 프로토콜을 만족하는지는 mypy가 검사한다.
     - import 규칙 테스트는 함수 안 import, `TYPE_CHECKING` import, `importlib.import_module` 문자열까지 본다. SDK 목록은 `boto3`·`botocore`·`moto`·`azure`·`msgraph`·`google`. 검사 대상은 `kompass/`이고 테스트 코드는 뺀다. 룰 ID가 공급자 전체에서 유일한지, AWS 룰이 `AZ`·`GC` 접두사를 쓰지 않는지도 검사한다.
     - 알려진 위반 목록: 다음 단계로 넘기는 위반은 테스트의 예외 목록에 적는다. 목록에 없는 위반이 생겨도, 목록의 위반이 이미 고쳐졌는데 남아 있어도 실패하므로 목록은 줄어들기만 한다. 3단계를 마칠 때 남는 예외는 `core/snapshots.py`(AWS `ScanContext` 사용, 4단계 스키마 v2에서 해소)뿐이어야 한다.
+    - 결과 (2026-11-30): 위반 8곳 중 7곳을 고쳤고 `core/snapshots.py`만 남았다. 바꾸기 전과 후의 출력 78개 파일(moto로 수집·판정한 findings.json과 보고서 4종, 공개 데모 보고서, 해설 20+7건·종합 평가·추가 조사 18+6건의 LLM 전송 내용, 조사 도구·MCP 도구 목록과 응답, CLI 명령 검사, CLI 도움말 10개)이 시각·점검 ID·해시를 정규화한 뒤 같았다. 테스트 1220개 → 1225개(경계 테스트 5개 추가).
     - 동작 확인: 테스트 수 통과만으로는 위 경우(제목 누락 등)를 다 잡지 못한다. 바꾸기 전 커밋에서 가공 데이터로 findings.json, 보고서 4종, 해설·종합 평가·추가 조사의 LLM 전송 내용(가짜 LLM으로 받음), MCP 도구 목록, CLI 도움말을 만들어 두고, 바꾼 뒤 바이트 단위로 비교해 차이가 없어야 한다. 공개 데모도 바뀌지 않아야 한다. 실습 계정 점검 전후 비교는 사용자가 한다 (점검 ID·시각을 뺀 findings.json이 같아야 함).
   - 진행 순서. 각 단계는 테스트·ruff·mypy를 통과한 뒤 넘어간다. 2~3단계는 출력이 바이트 단위로 같다. 4~6단계는 저장 형식·경로·CLI 명령 모양이 바뀌지만 판정 결과(상태·메시지·증적)는 같고, 기존 파일·명령·설정은 계속 동작한다. 단계마다 같은 출력 비교로 예상한 차이만 나는지 확인한다.
     1. 이 ADR 채택

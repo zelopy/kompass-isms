@@ -23,12 +23,12 @@
 
 from collections.abc import Collection
 from dataclasses import dataclass
-from typing import Any, NoReturn, Protocol
+from typing import Any, NoReturn
 
 from botocore.exceptions import BotoCoreError, ClientError, NoCredentialsError, ParamValidationError
 
-from kompass.core.models import CollectError, Snapshot
-from kompass.providers.aws.session import ScanContext, SessionError
+from kompass.core.models import CollectError
+from kompass.providers.aws.session import SessionError
 
 _GLOBAL_REGION = "aws-global"
 _RESPONSE_METADATA = "ResponseMetadata"
@@ -43,14 +43,6 @@ SESSION_WIDE_ERROR_CODES = frozenset(
         "SignatureDoesNotMatch",
     }
 )
-
-
-class Collector(Protocol):
-    """서비스 하나의 설정을 수집해 스냅샷을 만든다."""
-
-    service: str
-
-    def collect(self, scan: ScanContext) -> Snapshot: ...
 
 
 @dataclass(frozen=True)

@@ -9,7 +9,6 @@ from datetime import datetime, timedelta, timezone
 from typing import Any
 
 from kompass.core.models import AuditReport, ItemOutcome, Status
-from kompass.providers.aws.rules.registry import RULES
 
 KST = timezone(timedelta(hours=9), "KST")
 
@@ -49,7 +48,6 @@ def compact_json(value: Any, limit: int = 300) -> str:
 
 # --- AI 해설 ---
 
-RULE_TITLES = {rule.id: rule.title for rule in RULES}
 PRIORITY_LABELS = {"critical": "긴급", "high": "높음", "medium": "보통", "low": "낮음"}
 SCHEME_LABELS = {"kisa": "KISA", "isms_p": "ISMS-P"}
 EXPLANATION_NOTICE = (

@@ -23,6 +23,8 @@ from kompass.evals.runner import RunConfig, harness_digest, regrade, run, summar
 from kompass.interpreter.explainer import estimate_explanation
 from kompass.interpreter.llm import ClaudeProvider, LLMError, LLMProvider, Usage, estimate_cost
 from kompass.interpreter.sources import SourceIndexError, SourceLookup, load_index
+from kompass.providers.aws.cli_check import AwsCliChecker
+from kompass.providers.registry import rule_titles
 
 ROOT = project_root() or Path.cwd()
 EVAL_DIR = ROOT / "evals" / "explain"
@@ -30,6 +32,7 @@ OUT_DIR = ROOT / ".claude" / "hillclimb" / "explain"
 HARNESS = [
     ROOT / "scripts" / "run_explain_eval.py",
     ROOT / "kompass" / "evals",
+    ROOT / "kompass" / "providers" / "aws" / "cli_check.py",
     EVAL_DIR,
 ]
 
@@ -92,7 +95,9 @@ def main() -> int:
     if args.dry_run:
         provider = make_provider()
         tokens = sum(
-            estimate_explanation(case_report(c), provider, lookup, assess=False).input_tokens
+            estimate_explanation(
+                case_report(c), provider, lookup, assess=False, rule_titles=rule_titles()
+            ).input_tokens
             for c in cases
         )
         total = tokens * args.reps
@@ -111,7 +116,15 @@ def main() -> int:
     harness = harness_digest(HARNESS)
     if args.regrade:
         variant_dir = OUT_DIR / args.variant
-        count = regrade(variant_dir, cases, lookup, golden, harness)
+        count = regrade(
+            variant_dir,
+            cases,
+            lookup,
+            golden,
+            harness,
+            rule_titles=rule_titles(),
+            cli=AwsCliChecker(),
+        )
         summary = summarize(variant_dir)
         (variant_dir / "metrics.md").write_text(summary, encoding="utf-8")
         print(f"다시 채점 {count}건")
@@ -119,7 +132,17 @@ def main() -> int:
         return 0
     write_state(OUT_DIR, harness)
     config = RunConfig(OUT_DIR, args.variant, args.reps, args.concurrency, llm.effort)
-    variant_dir = run(cases, make_provider, lookup, golden, config, harness, on_event=print)
+    variant_dir = run(
+        cases,
+        make_provider,
+        lookup,
+        golden,
+        config,
+        harness,
+        on_event=print,
+        rule_titles=rule_titles(),
+        cli=AwsCliChecker(),
+    )
     summary = summarize(variant_dir)
     (variant_dir / "metrics.md").write_text(summary, encoding="utf-8")
     print(summary)

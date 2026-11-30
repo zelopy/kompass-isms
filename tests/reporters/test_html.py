@@ -7,6 +7,7 @@ import re
 from importlib.resources import files
 
 from kompass.core.models import Status
+from kompass.providers.registry import rule_titles
 from kompass.reporters._format import DISCLAIMER
 from kompass.reporters.html_reporter import extract_payload, render_html
 from kompass.reporters.json_reporter import render_json
@@ -26,24 +27,24 @@ def _match(pattern: str, text: str) -> str:
 
 
 def test_payload_round_trips_report() -> None:
-    payload = extract_payload(render_html(DEFAULT))
+    payload = extract_payload(render_html(DEFAULT, rule_titles=rule_titles()))
     assert payload["report"] == json.loads(render_json(DEFAULT))
 
 
 def test_labels_come_from_format_constants() -> None:
-    labels = extract_payload(render_html(DEFAULT))["labels"]
+    labels = extract_payload(render_html(DEFAULT, rule_titles=rule_titles()))["labels"]
     assert labels["status"]["ERROR"] == "확인 불가"
     assert labels["outcome"]["NOT_IMPLEMENTED"] == "수동 점검 (미구현)"
     assert labels["notices"]["disclaimer"] == DISCLAIMER
 
 
 def test_rule_titles_included() -> None:
-    rules = extract_payload(render_html(DEFAULT))["rules"]
+    rules = extract_payload(render_html(DEFAULT, rule_titles=rule_titles()))["rules"]
     assert rules["SG-001"]
 
 
 def test_display_times_in_kst() -> None:
-    display = extract_payload(render_html(DEFAULT))["display"]
+    display = extract_payload(render_html(DEFAULT, rule_titles=rule_titles()))["display"]
     assert display["started_at"] == "2026-10-14 08:07:54 KST"
 
 
@@ -51,7 +52,7 @@ def test_hostile_strings_cannot_break_out() -> None:
     report = sample_report(
         finding("S3-004", Status.FAIL, HOSTILE, "ap-northeast-2", HOSTILE, {"k": HOSTILE})
     )
-    html = render_html(report)
+    html = render_html(report, rule_titles=rule_titles())
     assert html.count("<script") == 2  # 데이터 블록 1 + 뷰어 1
     assert "</script><img" not in html
     assert " " not in html and " " not in html
@@ -62,7 +63,7 @@ def test_hostile_strings_cannot_break_out() -> None:
 
 
 def test_csp_hashes_match_inline_code() -> None:
-    html = render_html(DEFAULT)
+    html = render_html(DEFAULT, rule_titles=rule_titles())
     csp = _match(r'http-equiv="Content-Security-Policy" content="([^"]+)"', html)
     script = _match(r"<script>(.*?)</script>", html)
     style = _match(r"<style>(.*?)</style>", html)
@@ -74,7 +75,9 @@ def test_csp_hashes_match_inline_code() -> None:
 
 
 def test_no_external_urls() -> None:
-    assert not re.search(r"(src|href)=\"(https?:)?//", render_html(DEFAULT))
+    assert not re.search(
+        r"(src|href)=\"(https?:)?//", render_html(DEFAULT, rule_titles=rule_titles())
+    )
 
 
 def test_viewer_js_avoids_unsafe_apis() -> None:
@@ -92,27 +95,32 @@ def test_viewer_js_avoids_unsafe_apis() -> None:
 
 
 def test_noscript_notice() -> None:
-    assert "<noscript>" in render_html(DEFAULT)
+    assert "<noscript>" in render_html(DEFAULT, rule_titles=rule_titles())
 
 
 def test_output_uses_lf_newlines() -> None:
     # 데모 동기화와 CSP 해시가 체크아웃 줄바꿈 설정에 따라 달라지지 않아야 한다
-    assert "\r" not in render_html(DEFAULT)
+    assert "\r" not in render_html(DEFAULT, rule_titles=rule_titles())
 
 
 def test_renders_report_without_findings() -> None:
-    html = render_html(sample_report(skipped=("IAM-001",)))
+    html = render_html(sample_report(skipped=("IAM-001",)), rule_titles=rule_titles())
     assert extract_payload(html)["report"]["findings"] == []
 
 
 def test_payload_keeps_nested_evidence() -> None:
     deep = {"a": [{"b": [None, 1, {"2": "x" * 5000}]}]}
     report = sample_report(finding("S3-004", Status.FAIL, "b", "ap-northeast-2", "m", deep))
-    assert extract_payload(render_html(report))["report"]["findings"][0]["evidence"] == deep
+    assert (
+        extract_payload(render_html(report, rule_titles=rule_titles()))["report"]["findings"][0][
+            "evidence"
+        ]
+        == deep
+    )
 
 
 def test_renders_full_report_with_llm_sections() -> None:
-    payload = extract_payload(render_html(FULL))
+    payload = extract_payload(render_html(FULL, rule_titles=rule_titles()))
     assert payload["report"]["explanations"] is not None
     assert payload["report"]["investigations"] is not None
     assert payload["report"]["evidence_reviews"] is not None
@@ -121,7 +129,7 @@ def test_renders_full_report_with_llm_sections() -> None:
 
 
 def test_display_omits_absent_llm_sections() -> None:
-    display = extract_payload(render_html(DEFAULT))["display"]
+    display = extract_payload(render_html(DEFAULT, rule_titles=rule_titles()))["display"]
     assert "explanations_at" not in display and "evidence_reviews_at" not in display
 
 
