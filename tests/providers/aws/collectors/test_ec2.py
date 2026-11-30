@@ -13,6 +13,7 @@ from kompass.core.snapshots import SnapshotStore, load_scan
 from kompass.providers.aws.collectors.ec2 import RESOURCE_KINDS, Ec2Collector
 from kompass.providers.aws.guard import read_only_session
 from kompass.providers.aws.session import ScanContext
+from kompass.providers.registry import AWS
 from tests.providers.aws.collectors.stubbing import StubbingSession
 
 ACCOUNT = "123456789012"
@@ -78,7 +79,7 @@ def test_collects_all_resource_kinds_per_region(setup: Any) -> None:
     snapshot = Ec2Collector().collect(_scan())
 
     assert snapshot.service == "ec2"
-    assert snapshot.regions == (HOME,)
+    assert snapshot.locations == (HOME,)
     assert snapshot.errors == ()
     region = snapshot.data["regions"][HOME]
     assert set(region) == set(RESOURCE_KINDS)
@@ -108,7 +109,7 @@ def test_snapshot_round_trips_through_store(setup: Any, tmp_path: Path) -> None:
     _build_vpc(setup)
     scan = _scan()
     snapshot = Ec2Collector().collect(scan)
-    writer = SnapshotStore(tmp_path / ".kompass").begin(scan)
+    writer = SnapshotStore(tmp_path / ".kompass").begin(AWS.scan_target(scan))
     writer.write(snapshot)
     assert load_scan(writer.finish())[1]["ec2"] == snapshot
 

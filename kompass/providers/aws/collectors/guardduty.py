@@ -56,8 +56,8 @@ class GuardDutyCollector:
 
         return Snapshot(
             service=self.service,
-            account_id=scan.account_id,
-            regions=scan.regions,
+            scope_id=scan.account_id,
+            locations=scan.regions,
             collected_at=collected_at,
             data={"regions": regions},
             errors=tuple(recorder.errors),

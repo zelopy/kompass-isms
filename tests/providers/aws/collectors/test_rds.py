@@ -20,6 +20,7 @@ from kompass.providers.aws.guard import read_only_session
 from kompass.providers.aws.rules.rds.rds_005_ssl_enforcement import ENGINE_PARAMETERS
 from kompass.providers.aws.rules.rds.rds_006_public_snapshot import KINDS
 from kompass.providers.aws.session import ScanContext
+from kompass.providers.registry import AWS
 from tests.providers.aws.collectors.stubbing import StubbingSession
 
 ACCOUNT = "123456789012"
@@ -181,7 +182,7 @@ def test_snapshot_round_trips_through_store(aws: None, tmp_path: Path) -> None:
     _build()
     scan = _scan()
     snapshot = RdsCollector().collect(scan)
-    writer = SnapshotStore(tmp_path / ".kompass").begin(scan)
+    writer = SnapshotStore(tmp_path / ".kompass").begin(AWS.scan_target(scan))
     writer.write(snapshot)
     assert load_scan(writer.finish())[1]["rds"] == snapshot
 

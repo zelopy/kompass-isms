@@ -561,7 +561,7 @@ def explain_command(
         on_progress=lambda rule_id: typer.echo(f"  해설 {rule_id}"),
     )
     path = write_report(
-        result, default_explanations_path(snapshot_store, result.account_id, result.scan_id)
+        result, default_explanations_path(snapshot_store, result.scope_id, result.scan_id)
     )
     verified = sum(1 for e in result.explanations if e.verified)
     typer.echo(
@@ -637,7 +637,7 @@ def _reassess(
         typer.echo("취소했습니다.")
         return
     result = reassess_report(audit, existing, provider, rule_titles=rule_titles())
-    path = write_report(result, default_explanations_path(store, result.account_id, result.scan_id))
+    path = write_report(result, default_explanations_path(store, result.scope_id, result.scan_id))
     if result.assessment is None:
         typer.echo(f"경고: 종합 평가 실패: {result.assessment_failure}", err=True)
     else:
@@ -714,7 +714,7 @@ def investigate_command(
         return
 
     # 판정 결과와 같은 계정·리전 범위로 읽기 전용 점검 세션을 연다
-    scan = _open(profile, region, list(audit.scan.regions), audit.scan.account_id)
+    scan = _open(profile, region, list(audit.scan.locations), audit.scan.scope_id)
     try:
         provider = make_agent_provider(settings.llm)
     except LLMError as exc:
@@ -734,7 +734,7 @@ def investigate_command(
     except ReadOnlyViolation as exc:
         _abort(f"읽기 전용 가드가 호출을 차단해 조사를 중단했습니다: {exc}", EXIT_SESSION)
     path = write_report(
-        result, default_investigations_path(snapshot_store, result.account_id, result.scan_id)
+        result, default_investigations_path(snapshot_store, result.scope_id, result.scan_id)
     )
     verified = sum(1 for i in result.investigations if i.verified)
     calls = sum(len(i.tool_calls) for i in result.investigations)
@@ -834,7 +834,7 @@ def review_evidence_command(
         typer.echo("텍스트를 읽을 수 있는 제출 문서가 없어 검토할 것이 없습니다.")
         return
     preview_path = default_evidence_preview_path(
-        snapshot_store, audit.scan.account_id, audit.scan.scan_id
+        snapshot_store, audit.scan.scope_id, audit.scan.scan_id
     )
     preview_path.parent.mkdir(parents=True, exist_ok=True)
     preview_path.write_text(
@@ -875,7 +875,7 @@ def review_evidence_command(
         on_progress=lambda request_id: typer.echo(f"  검토 {request_id}"),
     )
     path = write_report(
-        result, default_evidence_review_path(snapshot_store, result.account_id, result.scan_id)
+        result, default_evidence_review_path(snapshot_store, result.scope_id, result.scan_id)
     )
     verified = sum(1 for r in result.reviews if r.verified)
     typer.echo(
@@ -925,8 +925,8 @@ def mcp_command(
         scan = open_scan(
             profile=profile,
             region=region,
-            regions=list(audit.scan.regions),
-            expected_account_id=audit.scan.account_id,
+            regions=list(audit.scan.locations),
+            expected_account_id=audit.scan.scope_id,
         )
     except SessionError as exc:
         _abort(str(exc), EXIT_SESSION)

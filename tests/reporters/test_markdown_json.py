@@ -102,7 +102,7 @@ def test_excluded_regions_are_shown_as_out_of_scope() -> None:
     from kompass.core.models import AuditReport
 
     scan = DEFAULT.scan.model_validate(
-        {**DEFAULT.scan.model_dump(), "excluded_regions": {"eu-west-1": "AccessDenied: scp|deny"}}
+        {**DEFAULT.scan.model_dump(), "excluded_locations": {"eu-west-1": "AccessDenied: scp|deny"}}
     )
     report = AuditReport.model_validate({**DEFAULT.model_dump(), "scan": scan})
     text = render_markdown(report, rule_titles=rule_titles())

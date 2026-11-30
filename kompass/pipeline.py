@@ -10,6 +10,7 @@ from dataclasses import dataclass
 from datetime import UTC, datetime
 from importlib.metadata import version
 from pathlib import Path
+from typing import Any
 
 from pydantic import BaseModel, ValidationError
 
@@ -26,7 +27,6 @@ from kompass.core.models import (
 )
 from kompass.core.rules.engine import evaluate
 from kompass.core.snapshots import SnapshotStore, load_scan
-from kompass.providers.aws.session import ScanContext
 from kompass.providers.base import Provider
 from kompass.reporters.html_reporter import render_html
 from kompass.reporters.json_reporter import render_json
@@ -65,9 +65,9 @@ class CollectResult:
     errors_by_service: dict[str, int]
 
 
-def collect(
-    provider: Provider[ScanContext],
-    scan: ScanContext,
+def collect[S](
+    provider: Provider[S],
+    scan: S,
     store: SnapshotStore,
     services: Sequence[str] | None = None,
     on_service: Callable[[str, Snapshot], None] | None = None,
@@ -82,7 +82,7 @@ def collect(
     unknown = [s for s in selected if s not in collectors]
     if unknown:
         raise ValueError(f"알 수 없는 서비스: {', '.join(unknown)}")
-    writer = store.begin(scan)
+    writer = store.begin(provider.scan_target(scan))
     errors: dict[str, int] = {}
     for service in selected:
         snapshot = collectors[service]().collect(scan)
@@ -94,14 +94,15 @@ def collect(
 
 
 def evaluate_scan(
-    provider: Provider[ScanContext], scan_path: Path, settings: Settings
+    provider: Provider[Any], scan_path: Path, settings: Settings
 ) -> tuple[ScanManifest, EvaluationReport]:
     """완료된 점검 폴더를 불러와 공급자의 룰로 판정한다. 스냅샷 해시를 대조한다."""
     manifest, snapshots = load_scan(scan_path)
     result = evaluate(snapshots, settings, provider.rules)
     report = EvaluationReport(
         scan_id=manifest.scan_id,
-        account_id=manifest.account_id,
+        provider=manifest.provider,
+        scope_id=manifest.scope_id,
         kompass_version=version("kompass-isms"),
         evaluated_at=datetime.now(UTC),
         settings=settings.judgment_criteria(),
@@ -112,7 +113,7 @@ def evaluate_scan(
 
 
 def default_findings_path(store: SnapshotStore, report: EvaluationReport) -> Path:
-    return store.root / FINDINGS_DIR / report.account_id / f"{report.scan_id}.findings.json"
+    return store.root / FINDINGS_DIR / report.scope_id / f"{report.scan_id}.findings.json"
 
 
 def write_report(
@@ -167,7 +168,7 @@ def make_report(store: SnapshotStore, findings_path: Path) -> AuditReport:
     해당 점검의 스냅샷을 다시 불러와 해시를 대조한다. 증적이 바뀌었으면 보고서를 만들지 않는다.
     """
     evaluation = _read_evaluation(findings_path)
-    scan_path = store.root / SNAPSHOTS_DIR / evaluation.account_id / evaluation.scan_id
+    scan_path = store.root / SNAPSHOTS_DIR / evaluation.scope_id / evaluation.scan_id
     manifest, _ = load_scan(scan_path)
     return build_report(manifest, evaluation, load_mappings())
 
@@ -199,7 +200,7 @@ def write_reports(
 
 def default_reports_dir(store: SnapshotStore, report: AuditReport) -> Path:
     """사람이 보는 보고서는 저장 위치 바로 아래 계정 폴더에 둔다 (ADR-027)."""
-    return store.root / report.scan.account_id
+    return store.root / report.scan.scope_id
 
 
 def default_explanations_path(store: SnapshotStore, account_id: str, scan_id: str) -> Path:
@@ -226,7 +227,7 @@ def attach_explanations(
 
     해설 뒤에 다시 판정했으면 finding이 달라졌을 수 있으므로 붙이지 않고 경고한다.
     """
-    path = default_explanations_path(store, report.scan.account_id, report.scan.scan_id)
+    path = default_explanations_path(store, report.scan.scope_id, report.scan.scan_id)
     return _attach(path, report, ExplanationReport, report.with_explanations, "해설", "explain")
 
 
@@ -234,7 +235,7 @@ def attach_investigations(
     store: SnapshotStore, report: AuditReport
 ) -> tuple[AuditReport, str | None]:
     """저장된 조사 결과가 이 판정 결과의 것이면 보고서에 붙인다 (해설과 같은 규칙)."""
-    path = default_investigations_path(store, report.scan.account_id, report.scan.scan_id)
+    path = default_investigations_path(store, report.scan.scope_id, report.scan.scan_id)
     return _attach(
         path, report, InvestigationReport, report.with_investigations, "조사 결과", "investigate"
     )
@@ -244,7 +245,7 @@ def attach_evidence_reviews(
     store: SnapshotStore, report: AuditReport
 ) -> tuple[AuditReport, str | None]:
     """저장된 증적 검토가 이 판정 결과의 것이면 보고서에 붙인다 (해설과 같은 규칙)."""
-    path = default_evidence_review_path(store, report.scan.account_id, report.scan.scan_id)
+    path = default_evidence_review_path(store, report.scan.scope_id, report.scan.scan_id)
     return _attach(
         path,
         report,

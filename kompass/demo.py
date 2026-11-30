@@ -296,7 +296,8 @@ def _explanations(base: AuditReport) -> ExplanationReport:
     )
     return ExplanationReport(
         scan_id=base.scan.scan_id,
-        account_id=DEMO_ACCOUNT,
+        provider="aws",
+        scope_id=DEMO_ACCOUNT,
         findings_evaluated_at=base.evaluation.evaluated_at,
         generated_at=_T,
         model=_MODEL,
@@ -342,7 +343,8 @@ def _investigations(base: AuditReport) -> InvestigationReport:
     )
     return InvestigationReport(
         scan_id=base.scan.scan_id,
-        account_id=DEMO_ACCOUNT,
+        provider="aws",
+        scope_id=DEMO_ACCOUNT,
         findings_evaluated_at=base.evaluation.evaluated_at,
         generated_at=_T,
         model=_MODEL,
@@ -383,7 +385,8 @@ def _investigations(base: AuditReport) -> InvestigationReport:
 def _evidence_reviews(base: AuditReport) -> EvidenceReviewReport:
     return EvidenceReviewReport(
         scan_id=base.scan.scan_id,
-        account_id=DEMO_ACCOUNT,
+        provider="aws",
+        scope_id=DEMO_ACCOUNT,
         findings_evaluated_at=base.evaluation.evaluated_at,
         generated_at=_T,
         model=_MODEL,
@@ -437,20 +440,22 @@ def demo_report() -> AuditReport:
     """데모 시나리오 보고서. 같은 매핑 데이터면 항상 같은 값이다."""
     manifest = ScanManifest(
         scan_id=_SCAN_ID,
-        account_id=DEMO_ACCOUNT,
-        partition="aws",
-        caller_arn=f"arn:aws:iam::{DEMO_ACCOUNT}:user/security_manager",
-        home_region=_SEOUL,
-        regions=(_SEOUL, "us-east-1"),
+        provider="aws",
+        scope_id=DEMO_ACCOUNT,
+        provider_details={"partition": "aws"},
+        principal=f"arn:aws:iam::{DEMO_ACCOUNT}:user/security_manager",
+        home_location=_SEOUL,
+        locations=(_SEOUL, "us-east-1"),
         kompass_version="0.1.0",
         started_at=_T,
         finished_at=_T,
         snapshots={},
-        excluded_regions={"ap-southeast-1": "가공 예시: 리전 전체 접근 거부 (SCP)"},
+        excluded_locations={"ap-southeast-1": "가공 예시: 리전 전체 접근 거부 (SCP)"},
     )
     evaluation = EvaluationReport(
         scan_id=_SCAN_ID,
-        account_id=DEMO_ACCOUNT,
+        provider="aws",
+        scope_id=DEMO_ACCOUNT,
         kompass_version="0.1.0",
         evaluated_at=_T,
         settings={"ec2": {"admin_ports": [22, 3389]}},

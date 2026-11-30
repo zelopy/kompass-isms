@@ -1,8 +1,10 @@
 """AWS 공급자 (ADR-057)."""
 
+import re
 from collections.abc import Callable
 
 from kompass.core.collect import Collector
+from kompass.core.models import ScanTarget
 from kompass.core.rules.base import BaseRule
 from kompass.providers.aws.collectors.backup import BackupCollector
 from kompass.providers.aws.collectors.cloudtrail import CloudTrailCollector
@@ -16,6 +18,8 @@ from kompass.providers.aws.collectors.s3 import S3Collector
 from kompass.providers.aws.rules.registry import RULES
 from kompass.providers.aws.session import ScanContext
 from kompass.providers.aws.tools import AwsToolset, ToolContext
+
+_ACCOUNT_ID = re.compile(r"^\d{12}$")
 
 # 서비스 이름 → collector. 순서가 수집 순서다
 COLLECTORS: dict[str, Callable[[], Collector[ScanContext]]] = {
@@ -45,6 +49,20 @@ class AwsProvider:
     @property
     def rules(self) -> tuple[BaseRule, ...]:
         return RULES
+
+    def scan_target(self, scan: ScanContext) -> ScanTarget:
+        """점검 대상 ID는 12자리 계정 ID다 (공용 모델은 경로에 안전한 문자만 검사한다)."""
+        if not _ACCOUNT_ID.match(scan.account_id):
+            raise ValueError(f"AWS 계정 ID 형식이 아닙니다: {scan.account_id!r}")
+        return ScanTarget(
+            provider=self.name,
+            scope_id=scan.account_id,
+            principal=scan.caller_arn,
+            home_location=scan.home_region,
+            locations=scan.regions,
+            excluded_locations=scan.excluded_regions,
+            provider_details={"partition": scan.partition},
+        )
 
     def toolset(self, scan: ScanContext) -> AwsToolset:
         return AwsToolset(ToolContext(scan))

@@ -170,9 +170,9 @@
     var scan = R.scan;
     var info = [
       ["점검 ID", scan.scan_id],
-      ["계정", scan.account_id],
-      ["리전", scan.regions.join(", ")],
-      ["수행 주체", scan.caller_arn],
+      ["계정", scan.scope_id],
+      ["리전", scan.locations.join(", ")],
+      ["수행 주체", scan.principal],
       ["점검 시각", P.display.started_at + " ~ " + P.display.finished_at],
       ["판정 시각", P.display.evaluated_at],
       ["보고서 생성", P.display.generated_at],
@@ -216,14 +216,14 @@
 
   function warnings() {
     var items = [];
-    var excluded = Object.keys(R.scan.excluded_regions || {});
+    var excluded = Object.keys(R.scan.excluded_locations || {});
     if (excluded.length) {
       items.push(
         el(
           "li",
           null,
           "점검 범위에서 뺀 리전 " + excluded.length + "개 (양호가 아니라 점검 범위 밖): ",
-          excluded.map(function (region) { return region + " — " + R.scan.excluded_regions[region]; }).join("; ")
+          excluded.map(function (region) { return region + " — " + R.scan.excluded_locations[region]; }).join("; ")
         )
       );
     }

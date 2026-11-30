@@ -108,11 +108,12 @@ def load_cases(directory: Path) -> list[EvidenceCase]:
 def case_report(case: EvidenceCase) -> AuditReport:
     manifest = ScanManifest(
         scan_id=f"eval-{case.id}",
-        account_id=EVAL_ACCOUNT,
-        partition="aws",
-        caller_arn=f"arn:aws:iam::{EVAL_ACCOUNT}:user/eval",
-        home_region="ap-northeast-2",
-        regions=("ap-northeast-2",),
+        provider="aws",
+        scope_id=EVAL_ACCOUNT,
+        provider_details={"partition": "aws"},
+        principal=f"arn:aws:iam::{EVAL_ACCOUNT}:user/eval",
+        home_location="ap-northeast-2",
+        locations=("ap-northeast-2",),
         kompass_version="eval",
         started_at=EVAL_TIME,
         finished_at=EVAL_TIME,
@@ -120,7 +121,8 @@ def case_report(case: EvidenceCase) -> AuditReport:
     )
     evaluation = EvaluationReport(
         scan_id=manifest.scan_id,
-        account_id=EVAL_ACCOUNT,
+        provider="aws",
+        scope_id=EVAL_ACCOUNT,
         kompass_version="eval",
         evaluated_at=EVAL_TIME,
         settings={},

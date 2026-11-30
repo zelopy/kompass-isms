@@ -233,7 +233,8 @@ def investigate_report(
         )
     return InvestigationReport(
         scan_id=report.scan.scan_id,
-        account_id=report.scan.account_id,
+        provider=report.scan.provider,
+        scope_id=report.scan.scope_id,
         findings_evaluated_at=report.evaluation.evaluated_at,
         generated_at=datetime.now(UTC),
         model=provider.model,

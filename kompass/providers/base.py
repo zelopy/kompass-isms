@@ -9,6 +9,7 @@ from typing import Protocol
 
 from kompass.agent.tooling import Toolset
 from kompass.core.collect import Collector
+from kompass.core.models import ScanTarget
 from kompass.core.rules.base import BaseRule
 
 
@@ -28,6 +29,10 @@ class Provider[S](Protocol):
     @property
     def rules(self) -> Sequence[BaseRule]:
         """룰 목록. 순서가 finding 순서다."""
+        ...
+
+    def scan_target(self, scan: S) -> ScanTarget:
+        """점검 세션의 대상·범위를 공용 모델로 (`scan.json`에 남는다)."""
         ...
 
     def toolset(self, scan: S) -> Toolset:

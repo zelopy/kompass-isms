@@ -57,7 +57,7 @@ def test_case_report_attaches_real_mappings() -> None:
     report = case_report(_case())
     [fail] = [f for f in report.findings if f.status == Status.FAIL]
     assert fail.mappings is not None and "CA-09" in fail.mappings.kisa
-    assert report.scan.account_id == "123456789012"
+    assert report.scan.scope_id == "123456789012"
 
 
 def test_markdown_lists_action_findings() -> None:

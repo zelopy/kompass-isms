@@ -17,6 +17,7 @@ from kompass.core.snapshots import SnapshotStore, load_scan
 from kompass.providers.aws.collectors.cloudtrail import CloudTrailCollector
 from kompass.providers.aws.guard import read_only_session
 from kompass.providers.aws.session import ScanContext
+from kompass.providers.registry import AWS
 from tests.providers.aws.collectors.stubbing import StubbingSession
 
 ACCOUNT = "123456789012"
@@ -69,7 +70,7 @@ def test_collects_trail_status_and_selectors(setup: Any) -> None:
     snapshot = CloudTrailCollector().collect(_scan())
 
     assert snapshot.service == "cloudtrail"
-    assert snapshot.account_id == ACCOUNT
+    assert snapshot.scope_id == ACCOUNT
     assert snapshot.errors == ()
     [trail] = snapshot.data["trails"]
     assert trail["TrailARN"] == arn
@@ -130,7 +131,7 @@ def test_shadow_trail_from_other_region_is_collected_in_its_home_region(setup: A
     [trail] = snapshot.data["trails"]
     assert trail["HomeRegion"] == "us-east-1"
     assert snapshot.data["status"][arn]["IsLogging"] is True
-    assert snapshot.regions == ("ap-northeast-2", "us-east-1")
+    assert snapshot.locations == ("ap-northeast-2", "us-east-1")
 
 
 def test_stopped_trail_is_recorded_as_data(setup: Any) -> None:
@@ -149,7 +150,7 @@ def test_snapshot_round_trips_through_store(setup: Any, tmp_path: Path) -> None:
     _create_trail(setup, "main")
     scan = _scan()
     snapshot = CloudTrailCollector().collect(scan)
-    writer = SnapshotStore(tmp_path / ".kompass").begin(scan)
+    writer = SnapshotStore(tmp_path / ".kompass").begin(AWS.scan_target(scan))
     writer.write(snapshot)
     assert load_scan(writer.finish())[1]["cloudtrail"] == snapshot
 

@@ -112,7 +112,7 @@ def test_scan_writes_findings_and_summary(aws: None, store: Path) -> None:
     assert "건너뛴 룰" in result.output  # s3·iam을 수집하지 않았으므로
     [findings] = (store / "findings" / "123456789012").glob("*.findings.json")
     report = json.loads(findings.read_text(encoding="utf-8"))
-    assert report["account_id"] == "123456789012"
+    assert report["scope_id"] == "123456789012" and report["provider"] == "aws"
     assert {f["rule_id"] for f in report["findings"]} >= {"CT-001", "SG-001", "VPC-001"}
 
 
@@ -573,7 +573,7 @@ def test_report_html_format(aws: None, store: Path) -> None:
     assert result.exit_code == 0, result.output
     [path] = (store / "123456789012").glob("*.html")
     payload = extract_payload(path.read_text(encoding="utf-8"))
-    assert payload["report"]["scan"]["account_id"] == "123456789012"
+    assert payload["report"]["scan"]["scope_id"] == "123456789012"
 
 
 def test_report_open_calls_browser(aws: None, store: Path, monkeypatch: pytest.MonkeyPatch) -> None:

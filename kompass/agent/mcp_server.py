@@ -173,8 +173,9 @@ class McpSession:
         ]
         scan = self.report.scan
         return {
-            "account_id": scan.account_id,
-            "regions": list(scan.regions),
+            "provider": scan.provider,
+            "scope_id": scan.scope_id,
+            "locations": list(scan.locations),
             "evaluated_at": self.report.evaluation.evaluated_at.isoformat(),
             "total": len(selected),
             "offset": offset,
@@ -236,7 +237,7 @@ def build_server(session: McpSession) -> Server[Any]:
 def default_log_path(root: Path, report: AuditReport, now: datetime | None = None) -> Path:
     stamp = (now or datetime.now(UTC)).strftime("%Y%m%dT%H%M%SZ")
     scan = report.scan
-    return root / "mcp" / scan.account_id / f"{scan.scan_id}.{stamp}.mcp.jsonl"
+    return root / "mcp" / scan.scope_id / f"{scan.scan_id}.{stamp}.mcp.jsonl"
 
 
 def serve_stdio(server: Server[Any]) -> None:

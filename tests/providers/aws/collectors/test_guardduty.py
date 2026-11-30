@@ -14,6 +14,7 @@ from kompass.core.snapshots import SnapshotStore, load_scan
 from kompass.providers.aws.collectors.guardduty import GuardDutyCollector
 from kompass.providers.aws.guard import read_only_session
 from kompass.providers.aws.session import ScanContext
+from kompass.providers.registry import AWS
 from tests.providers.aws.collectors.stubbing import StubbingSession
 
 ACCOUNT = "123456789012"
@@ -76,7 +77,7 @@ def test_snapshot_round_trips_through_store(aws: None, tmp_path: Path) -> None:
     _build()
     scan = _scan()
     snapshot = GuardDutyCollector().collect(scan)
-    writer = SnapshotStore(tmp_path / ".kompass").begin(scan)
+    writer = SnapshotStore(tmp_path / ".kompass").begin(AWS.scan_target(scan))
     writer.write(snapshot)
     assert load_scan(writer.finish())[1]["guardduty"] == snapshot
 

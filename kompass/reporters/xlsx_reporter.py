@@ -32,6 +32,7 @@ from kompass.reporters._format import (
     explanation_summary,
     investigation_summary,
     kst,
+    partition_label,
 )
 
 _EXCEL_CELL_LIMIT = 32767
@@ -87,13 +88,13 @@ def _summary(sheet: Any, report: AuditReport) -> None:
     finding_counts = Counter(f.status for f in report.findings)
     rows: list[tuple[str, Any]] = [
         ("주의", DISCLAIMER),
-        ("계정", scan.account_id),
-        ("파티션", scan.partition),
-        ("점검 수행 주체", scan.caller_arn),
-        ("점검 리전 (EC2·VPC)", ", ".join(scan.regions)),
+        ("계정", scan.scope_id),
+        ("파티션", partition_label(scan)),
+        ("점검 수행 주체", scan.principal),
+        ("점검 리전 (EC2·VPC)", ", ".join(scan.locations)),
         (
             "점검 제외 리전 (접근 거부, 범위 밖)",
-            "; ".join(f"{r}: {m}" for r, m in scan.excluded_regions.items()) or "없음",
+            "; ".join(f"{r}: {m}" for r, m in scan.excluded_locations.items()) or "없음",
         ),
         ("점검 ID", scan.scan_id),
         ("수집 시각", f"{kst(scan.started_at)} ~ {kst(scan.finished_at)}"),
@@ -436,7 +437,7 @@ def render_evidence_xlsx(report: AuditReport) -> bytes:
         notices.append(EVIDENCE_UNVERIFIED)
     rows: list[tuple[str, Any]] = [
         ("안내", " ".join(notices)),
-        ("계정", scan.account_id),
+        ("계정", scan.scope_id),
         ("점검 ID", scan.scan_id),
         ("판정 시각", kst(report.evaluation.evaluated_at)),
         ("요청서 생성", kst(report.generated_at)),

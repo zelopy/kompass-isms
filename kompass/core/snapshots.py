@@ -3,7 +3,7 @@
 저장 위치(`<root>`)는 `default_store_root()`가 정한다: `KOMPASS_STORE` 환경 변수, 없으면 kompass
 저장소 최상위의 `reports/`, 저장소 밖이면 현재 디렉터리의 `reports/`.
 
-배치: `<root>/snapshots/<account_id>/<scan_id>/`
+배치: `<root>/snapshots/<scope_id>/<scan_id>/`
 - `<service>.json`: 서비스별 스냅샷
 - `scan.json`: 점검 정보와 스냅샷 파일별 SHA-256. **맨 마지막에** 쓴다.
   이 파일이 없는 폴더는 중단된 점검이므로 불러오지 않는다.
@@ -20,8 +20,7 @@ from datetime import UTC, datetime
 from importlib.metadata import version
 from pathlib import Path
 
-from kompass.core.models import ScanManifest, Snapshot
-from kompass.providers.aws.session import ScanContext
+from kompass.core.models import ScanManifest, ScanTarget, Snapshot
 
 STORE_ENV = "KOMPASS_STORE"
 STORE_DIR_NAME = "reports"
@@ -42,9 +41,9 @@ class SnapshotIntegrityError(Exception):
 class ScanWriter:
     """점검 한 번의 스냅샷을 폴더에 쓴다. `finish()`로 `scan.json`을 써야 완료된다."""
 
-    def __init__(self, path: Path, scan: ScanContext, scan_id: str, started_at: datetime):
+    def __init__(self, path: Path, target: ScanTarget, scan_id: str, started_at: datetime):
         self.path = path
-        self._scan = scan
+        self._target = target
         self._scan_id = scan_id
         self._started_at = started_at
         self._hashes: dict[str, str] = {}
@@ -57,9 +56,9 @@ class ScanWriter:
             raise ValueError(f"파일 이름으로 쓸 수 없는 서비스 이름: {snapshot.service!r}")
         if snapshot.service in self._hashes:
             raise ValueError(f"이미 저장한 서비스: {snapshot.service}")
-        if snapshot.account_id != self._scan.account_id:
+        if snapshot.scope_id != self._target.scope_id:
             raise ValueError(
-                f"점검 계정({self._scan.account_id})과 다른 계정의 스냅샷: {snapshot.account_id}"
+                f"점검 대상({self._target.scope_id})과 다른 대상의 스냅샷: {snapshot.scope_id}"
             )
         content = snapshot.model_dump_json(indent=2)
         self._hashes[snapshot.service] = _write_atomic(
@@ -72,16 +71,17 @@ class ScanWriter:
             raise RuntimeError("이미 완료된 점검입니다")
         manifest = ScanManifest(
             scan_id=self._scan_id,
-            account_id=self._scan.account_id,
-            partition=self._scan.partition,
-            caller_arn=self._scan.caller_arn,
-            home_region=self._scan.home_region,
-            regions=self._scan.regions,
+            provider=self._target.provider,
+            scope_id=self._target.scope_id,
+            principal=self._target.principal,
+            home_location=self._target.home_location,
+            locations=self._target.locations,
             kompass_version=version("kompass-isms"),
             started_at=self._started_at,
             finished_at=finished_at or datetime.now(UTC),
             snapshots=self._hashes,
-            excluded_regions=dict(self._scan.excluded_regions),
+            excluded_locations=dict(self._target.excluded_locations),
+            provider_details=self._target.provider_details,
         )
         _write_atomic(self.path / MANIFEST_NAME, manifest.model_dump_json(indent=2))
         self._finished = True
@@ -115,16 +115,16 @@ class SnapshotStore:
     def __init__(self, root: Path | None = None):
         self.root = root if root is not None else default_store_root()
 
-    def begin(self, scan: ScanContext, started_at: datetime | None = None) -> ScanWriter:
+    def begin(self, target: ScanTarget, started_at: datetime | None = None) -> ScanWriter:
         """새 점검 폴더를 만든다. 같은 이름의 폴더가 있으면 덮어쓰지 않고 실패한다."""
         started = (started_at or datetime.now(UTC)).astimezone(UTC)
         self._ensure_root()
-        account_dir = self.root / "snapshots" / scan.account_id
+        account_dir = self.root / "snapshots" / target.scope_id
         account_dir.mkdir(parents=True, exist_ok=True)
         scan_id = f"{started:%Y%m%dT%H%M%SZ}-{secrets.token_hex(2)}"
         path = account_dir / scan_id
         path.mkdir(mode=_PRIVATE_DIR_MODE)
-        return ScanWriter(path, scan, scan_id, started)
+        return ScanWriter(path, target, scan_id, started)
 
     def latest_scan(self, account_id: str | None = None) -> Path | None:
         """완료된 점검 중 가장 최근 것의 폴더. 없으면 None.

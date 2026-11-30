@@ -34,6 +34,7 @@ from kompass.reporters._format import (
     explanation_summary,
     investigation_summary,
     kst,
+    partition_label,
 )
 
 
@@ -63,7 +64,7 @@ def _finding_rows(findings: list[Finding]) -> list[str]:
 
 
 def _excluded_notice(report: AuditReport) -> list[str]:
-    excluded = report.scan.excluded_regions
+    excluded = report.scan.excluded_locations
     if not excluded:
         return []
     lines = [
@@ -384,7 +385,7 @@ def _evidence_section(report: AuditReport) -> list[str]:
 def render_markdown(report: AuditReport, rule_titles: Mapping[str, str]) -> str:
     scan, evaluation = report.scan, report.evaluation
     lines: list[str] = [
-        f"# kompass 점검 보고서 — {scan.account_id}",
+        f"# kompass 점검 보고서 — {scan.scope_id}",
         "",
         f"> {DISCLAIMER}",
         "",
@@ -392,12 +393,12 @@ def render_markdown(report: AuditReport, rule_titles: Mapping[str, str]) -> str:
         "",
         "| 항목 | 값 |",
         "|---|---|",
-        _row("계정", f"{scan.account_id} ({scan.partition})"),
-        _row("점검 수행 주체", scan.caller_arn),
-        _row("점검 리전 (EC2·VPC)", ", ".join(scan.regions)),
+        _row("계정", f"{scan.scope_id} ({partition_label(scan)})"),
+        _row("점검 수행 주체", scan.principal),
+        _row("점검 리전 (EC2·VPC)", ", ".join(scan.locations)),
         _row(
             "점검 제외 리전 (접근 거부)",
-            ", ".join(scan.excluded_regions) or "없음",
+            ", ".join(scan.excluded_locations) or "없음",
         ),
         _row("점검 ID", scan.scan_id),
         _row("수집 시각", f"{kst(scan.started_at)} ~ {kst(scan.finished_at)}"),

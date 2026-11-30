@@ -222,7 +222,11 @@ def test_report_metadata_and_usage() -> None:
     result = explain_report(
         REPORT, FakeProvider(_good), LOOKUP, effort="high", rule_titles=rule_titles()
     )
-    assert result.scan_id == REPORT.scan.scan_id and result.account_id == ACCOUNT
+    assert (
+        result.scan_id == REPORT.scan.scan_id
+        and result.scope_id == ACCOUNT
+        and result.provider == "aws"
+    )
     assert result.findings_evaluated_at == REPORT.evaluation.evaluated_at
     assert result.model == "fake-model" and result.effort == "high"
     assert result.source_documents == INDEX.documents
