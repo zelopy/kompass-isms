@@ -28,11 +28,11 @@ from kompass.core.models import (
 from kompass.core.rules.engine import evaluate
 from kompass.core.snapshots import SNAPSHOTS_DIR, SnapshotStore, Target, load_scan
 from kompass.providers.base import Provider
+from kompass.providers.registry import provider_for
 from kompass.reporters.html_reporter import render_html
 from kompass.reporters.json_reporter import render_json
 from kompass.reporters.markdown_reporter import render_markdown
 from kompass.reporters.xlsx_reporter import render_evidence_xlsx, render_xlsx
-from kompass.standards.data import load_mappings
 from kompass.standards.mapper import build_report
 
 FINDINGS_DIR = "findings"
@@ -177,10 +177,11 @@ def latest_findings(store: SnapshotStore, target: Target | None = None) -> Path 
     )
     if not files:
         return None
-    return max(files, key=lambda p: _read_evaluation(p).evaluated_at)
+    return max(files, key=lambda p: read_evaluation(p).evaluated_at)
 
 
-def _read_evaluation(path: Path) -> EvaluationReport:
+def read_evaluation(path: Path) -> EvaluationReport:
+    """판정 결과 파일을 읽는다 (형식 버전 1도 읽는다)."""
     return EvaluationReport.model_validate_json(path.read_text(encoding="utf-8"))
 
 
@@ -189,13 +190,14 @@ def make_report(store: SnapshotStore, findings_path: Path) -> AuditReport:
 
     해당 점검의 스냅샷을 다시 불러와 해시를 대조한다. 증적이 바뀌었으면 보고서를 만들지 않는다.
     """
-    evaluation = _read_evaluation(findings_path)
+    evaluation = read_evaluation(findings_path)
     target = Target.of(evaluation)
     scan_path = store.find(SNAPSHOTS_DIR, target, evaluation.scan_id) or (
         store.target_dir(SNAPSHOTS_DIR, target) / evaluation.scan_id
     )
     manifest, _ = load_scan(scan_path)
-    return build_report(manifest, evaluation, load_mappings())
+    # 항목 집계는 점검한 공급자의 자동화 분류·룰 매핑으로 한다 (ADR-057)
+    return build_report(manifest, evaluation, provider_for(evaluation.provider).mappings())
 
 
 def write_reports(

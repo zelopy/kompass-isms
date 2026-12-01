@@ -1,0 +1,26 @@
+# AWS 자동화 분류: KISA 항목별로 AWS 룰이 어디까지 자동으로 판정하는가 (ADR-013·017·057)
+#
+# 공급자마다 커버리지가 다르므로 공급자 데이터에 둔다. 항목 결과 집계(mapper)가 이 값을 쓴다.
+# docs/COVERAGE.md의 AWS 요약표와 같아야 한다 (테스트로 검사).
+#   full | partial | manual (COVERAGE.md 분류 기준)
+
+items:
+  CA-01: partial
+  CA-02: partial
+  CA-03: full
+  CA-04: partial
+  CA-05: partial
+  CA-06: partial
+  CA-07: partial
+  CA-08: partial
+  CA-09: partial
+  CA-10: partial
+  CA-11: partial
+  CA-12: partial
+  CA-13: full
+  CA-14: partial
+  CA-15: partial
+  CA-16: full
+  CA-17: partial
+  CA-18: partial
+  CA-19: partial

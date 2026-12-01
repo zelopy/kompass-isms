@@ -1,6 +1,6 @@
 # 점검 룰 카탈로그
 
-kompass의 점검 룰 목록이다. 룰 ID·제목은 룰 레지스트리와, "KISA"·"ISMS-P(초안)" 줄은 매핑 데이터(`kompass/standards/rules.yaml`)와 테스트로 대조한다.
+kompass의 점검 룰 목록이다. 룰 ID·제목은 룰 레지스트리와, "KISA"·"ISMS-P(초안)" 줄은 매핑 데이터(`kompass/providers/aws/rules.yaml`)와 테스트로 대조한다.
 
 KISA 항목코드는 2026 주요정보통신기반시설 상세가이드 XII. 클라우드 원문과 대조해 채웠고, 모든 룰의 매핑을 사용자가 원문 근거로 확인했다 (`kisa_verified: true`, 쪽번호는 PDF 기준). "KISA" 줄의 근거 수준은 매핑의 확실한 정도다.
 - 직접: 원문 판단 기준이나 점검 목적이 룰의 점검 대상을 그대로 언급한다.
@@ -516,6 +516,6 @@ ADR-054. 점검 리전마다 `backup:ListBackupPlans`·`backup:GetBackupPlan`(�
 1. 이 문서에 룰 항목을 먼저 추가한다 (ID, 심각도, API, 판정 기준, 매핑).
 2. `tests/providers/aws/rules/`에 PASS/FAIL/ERROR 테스트를 작성한다.
 3. `kompass/providers/aws/rules/<service>/`에 룰을 구현하고 레지스트리에 등록한다.
-4. `kompass/standards/rules.yaml`에 매핑을 추가한다.
+4. `kompass/providers/aws/rules.yaml`에 매핑을 추가한다.
 5. 필요한 API가 collector에 없으면 collector를 먼저 확장한다.
 6. [COVERAGE.md](COVERAGE.md)의 해당 KISA 항목에 룰을 추가한다.

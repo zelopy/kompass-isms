@@ -11,6 +11,7 @@ from kompass.agent.tooling import Toolset
 from kompass.core.collect import Collector
 from kompass.core.models import ScanTarget
 from kompass.core.rules.base import BaseRule
+from kompass.standards.data import MappingData
 
 
 class Provider[S](Protocol):
@@ -29,6 +30,10 @@ class Provider[S](Protocol):
     @property
     def rules(self) -> Sequence[BaseRule]:
         """룰 목록. 순서가 finding 순서다."""
+        ...
+
+    def mappings(self) -> MappingData:
+        """공용 매핑(KISA 항목·ISMS-P)과 이 공급자의 매핑(자동화 분류·룰 매핑·증적 요청)."""
         ...
 
     def scan_target(self, scan: S) -> ScanTarget:

@@ -83,6 +83,7 @@ from kompass.pipeline import (
     exceeds,
     latest_findings,
     make_report,
+    read_evaluation,
     write_report,
     write_reports,
 )
@@ -94,9 +95,8 @@ from kompass.providers.aws.cli import (
     open_session,
 )
 from kompass.providers.aws.session import ScanContext, SessionError
-from kompass.providers.registry import AWS, PROVIDERS, rule_titles
+from kompass.providers.registry import AWS, UnknownProviderError, provider_for, rule_titles
 from kompass.reporters._format import evidence_summary
-from kompass.standards.data import load_mappings
 
 EXIT_FAIL_ON = 1
 EXIT_USAGE = 2
@@ -258,9 +258,10 @@ def _evaluate(
         provider_name = read_manifest(scan_path).provider
     except (IncompleteScanError, FileNotFoundError) as exc:
         _abort(str(exc), EXIT_SNAPSHOT)
-    provider = PROVIDERS.get(provider_name)
-    if provider is None:
-        _abort(f"이 버전이 지원하지 않는 공급자의 점검입니다: {provider_name}", EXIT_SNAPSHOT)
+    try:
+        provider = provider_for(provider_name)
+    except UnknownProviderError as exc:
+        _abort(str(exc), EXIT_SNAPSHOT)
     try:
         _, report = evaluate_scan(provider, scan_path, settings)
     except (IncompleteScanError, SnapshotIntegrityError, FileNotFoundError) as exc:
@@ -294,7 +295,12 @@ def _reports(store: SnapshotStore, findings_path: Path, formats: list[ReportForm
 def _audit_report(store: SnapshotStore, findings_path: Path) -> AuditReport:
     try:
         return make_report(store, findings_path)
-    except (IncompleteScanError, SnapshotIntegrityError, FileNotFoundError) as exc:
+    except (
+        IncompleteScanError,
+        SnapshotIntegrityError,
+        FileNotFoundError,
+        UnknownProviderError,
+    ) as exc:
         _abort(str(exc), EXIT_SNAPSHOT)
 
 
@@ -325,12 +331,20 @@ def _findings_path(
     return latest
 
 
-def _require_provider(audit: AuditReport, provider: str, command: str) -> None:
-    """판정 결과의 공급자가 명령의 공급자와 다르면 시작하지 않는다 (다른 계정이면 중단과 같음)."""
-    if audit.scan.provider != provider:
+def _require_provider(findings: Path, provider: str, command: str) -> None:
+    """판정 결과의 공급자가 명령의 공급자와 다르면 시작하지 않는다 (다른 계정이면 중단과 같음).
+
+    보고서를 만들기 전에 판정 결과 파일의 공급자만 읽어 본다. 이 버전이 모르는 공급자의 결과여도
+    어느 명령을 써야 하는지 알려 주기 위해서다.
+    """
+    try:
+        actual = read_evaluation(findings).provider
+    except (OSError, ValueError) as exc:
+        _abort(f"판정 결과를 읽을 수 없습니다: {exc}", EXIT_SNAPSHOT)
+    if actual != provider:
         _abort(
-            f"판정 결과의 공급자({audit.scan.provider})가 이 명령의 공급자({provider})와 "
-            f"다릅니다. kompass {audit.scan.provider} {command}을 사용해 주십시오",
+            f"판정 결과의 공급자({actual})가 이 명령의 공급자({provider})와 "
+            f"다릅니다. kompass {actual} {command}을 사용해 주십시오",
             EXIT_USAGE,
         )
 
@@ -742,8 +756,8 @@ def investigate_command(
     settings = _settings(config)
     snapshot_store = SnapshotStore(store)
     findings = _findings_path(snapshot_store, findings, _target(account_id))
+    _require_provider(findings, AWS.name, "investigate")
     audit = _audit_report(snapshot_store, findings)
-    _require_provider(audit, AWS.name, "investigate")
     groups = investigation_groups(audit)
     if not groups:
         typer.echo("취약·검토 필요 결과가 없어 조사할 것이 없습니다.")
@@ -851,7 +865,7 @@ def review_evidence_command(
     snapshot_store = SnapshotStore(store)
     findings = _findings_path(snapshot_store, findings, _target(account_id, target))
     audit = _audit_report(snapshot_store, findings)
-    catalog = load_mappings().evidence
+    catalog = provider_for(audit.scan.provider).mappings().evidence
     try:
         lookup = SourceLookup(load_index())
         dictionary = load_terms(terms) if terms is not None else ()
@@ -973,8 +987,8 @@ def mcp_command(
     """
     snapshot_store = SnapshotStore(store)
     findings = _findings_path(snapshot_store, findings, _target(account_id), err=True)
+    _require_provider(findings, AWS.name, "mcp")
     audit = _audit_report(snapshot_store, findings)
-    _require_provider(audit, AWS.name, "mcp")
     try:
         scan = open_session(
             profile, region, list(audit.scan.locations), audit.scan.scope_id, err=True

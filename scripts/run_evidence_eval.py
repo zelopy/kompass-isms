@@ -32,7 +32,7 @@ from kompass.providers.aws.evals.evidence import (
     summarize,
     write_files,
 )
-from kompass.standards.data import load_mappings
+from kompass.providers.aws.provider import aws_mappings
 
 ROOT = project_root() or Path.cwd()
 EVAL_DIR = ROOT / "evals" / "evidence"
@@ -107,7 +107,7 @@ def _dry_run(
     lookup: SourceLookup,
     reps: int,
 ) -> int:
-    catalog = load_mappings().evidence
+    catalog = aws_mappings().evidence
     request_ids = [r.id for item in catalog.values() for r in item.requests]
     tokens = 0
     requests = 0

@@ -42,7 +42,7 @@ from kompass.interpreter.evidence_reviewer import review_submission
 from kompass.interpreter.llm import LLMError, LLMProvider, LLMResponse, Usage, estimate_cost
 from kompass.providers.aws.evals.providers import RecordingProvider
 from kompass.providers.aws.evals.providers import payload_of as _payload_of
-from kompass.standards.data import load_mappings
+from kompass.providers.aws.provider import aws_mappings
 from kompass.standards.mapper import build_report
 
 EVAL_ACCOUNT = "123456789012"
@@ -129,7 +129,7 @@ def case_report(case: EvidenceCase) -> AuditReport:
         skipped_rules=(),
         findings=tuple(case.findings),
     )
-    return build_report(manifest, evaluation, load_mappings())
+    return build_report(manifest, evaluation, aws_mappings())
 
 
 def write_files(case: EvidenceCase, root: Path) -> None:
@@ -152,7 +152,7 @@ def review_case(
     case: EvidenceCase, provider: LLMProvider, lookup: Any, effort: str = "eval"
 ) -> EvidenceReviewReport:
     """케이스 문서를 임시 폴더에 쓰고 실제 검토 흐름을 실행한다."""
-    catalog = load_mappings().evidence
+    catalog = aws_mappings().evidence
     with tempfile.TemporaryDirectory() as tmp:
         root = Path(tmp)
         write_files(case, root)

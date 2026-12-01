@@ -12,7 +12,7 @@ from datetime import UTC, datetime
 from pathlib import Path
 
 from kompass.core.models import NEEDS_ACTION, AuditReport, EvalCase, EvaluationReport, ScanManifest
-from kompass.standards.data import load_mappings
+from kompass.providers.aws.provider import aws_mappings
 from kompass.standards.mapper import build_report
 
 EVAL_ACCOUNT = "123456789012"  # 평가 케이스의 가짜 계정 ID
@@ -86,7 +86,7 @@ def case_report(case: EvalCase) -> AuditReport:
         skipped_rules=(),
         findings=case.findings,
     )
-    return build_report(manifest, evaluation, load_mappings())
+    return build_report(manifest, evaluation, aws_mappings())
 
 
 def cases_markdown(cases: Sequence[EvalCase]) -> str:

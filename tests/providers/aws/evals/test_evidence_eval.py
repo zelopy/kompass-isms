@@ -17,7 +17,7 @@ from kompass.providers.aws.evals.evidence import (
     summarize,
     verdicts,
 )
-from kompass.standards.data import load_mappings
+from kompass.providers.aws.provider import aws_mappings
 
 CASES_DIR = Path(__file__).parents[4] / "evals" / "evidence" / "cases"
 CASES = load_cases(CASES_DIR)
@@ -27,7 +27,7 @@ LOOKUP = SourceLookup(
         documents={"kisa": SourceDocument(file="kisa.pdf", sha256="a" * 64)},
         kisa={
             code: SourceEntry(title=item.title, page=item.page, text=f"{code} 원문")
-            for code, item in load_mappings().kisa_items.items()
+            for code, item in aws_mappings().kisa_items.items()
         },
         isms_p={},
     )

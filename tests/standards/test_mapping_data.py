@@ -10,11 +10,11 @@ from pathlib import Path
 import pytest
 
 from kompass.core.models import Automation
+from kompass.providers.aws.provider import aws_mappings
 from kompass.providers.aws.rules.registry import RULES
-from kompass.standards.data import load_mappings
 
 DOCS = Path(__file__).parents[2] / "docs"
-DATA = load_mappings()
+DATA = aws_mappings()
 
 
 def test_counts() -> None:
@@ -201,3 +201,22 @@ def test_review_prowler_comparison_uses_current_mappings() -> None:
 def test_review_counts_match_rules() -> None:
     text = (DOCS / "ISMS_P_MAPPING_REVIEW.md").read_text(encoding="utf-8")
     assert f"자동 점검 룰 {len(DATA.rules)}개" in text
+
+
+def test_provider_coverage_must_match_kisa_items(tmp_path: Path) -> None:
+    # 공급자의 자동화 분류가 항목과 하나씩 맞지 않으면 집계가 틀리므로 불러오지 않는다 (ADR-057)
+    import shutil
+    from importlib.resources import files
+
+    from kompass.standards.data import load_mappings
+
+    source = files("kompass.providers.aws")
+    for name in ("coverage.yaml", "rules.yaml", "evidence_requests.yaml"):
+        shutil.copyfile(str(source.joinpath(name)), tmp_path / name)
+    assert load_mappings(tmp_path).kisa_items == DATA.kisa_items
+    coverage = (tmp_path / "coverage.yaml").read_text(encoding="utf-8")
+    (tmp_path / "coverage.yaml").write_text(
+        coverage.replace("  CA-19: partial\n", "  CA-99: full\n"), encoding="utf-8"
+    )
+    with pytest.raises(ValueError, match=r"빠짐 \['CA-19'\], 남음 \['CA-99'\]"):
+        load_mappings(tmp_path)

@@ -18,6 +18,18 @@ PROVIDERS: dict[str, Provider[Any]] = {AWS.name: AWS}
 RESERVED_RULE_PREFIXES = {"AZ": "azure", "GC": "gcp"}
 
 
+class UnknownProviderError(ValueError):
+    """이 버전이 지원하지 않는 공급자 (저장 파일의 `provider`)."""
+
+
+def provider_for(name: str) -> Provider[Any]:
+    """저장 파일의 공급자 이름으로 공급자를 찾는다. 없으면 UnknownProviderError."""
+    provider = PROVIDERS.get(name)
+    if provider is None:
+        raise UnknownProviderError(f"이 버전이 지원하지 않는 공급자의 점검입니다: {name}")
+    return provider
+
+
 def rule_titles() -> dict[str, str]:
     """모든 공급자의 룰 ID → 제목. 공급자 순서, 공급자 안의 룰 순서를 지킨다.
 

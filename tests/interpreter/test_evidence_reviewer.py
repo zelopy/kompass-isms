@@ -24,11 +24,11 @@ from kompass.interpreter.evidence_reviewer import (
 )
 from kompass.interpreter.llm import LLMError
 from kompass.interpreter.sources import SourceLookup
-from kompass.standards.data import load_mappings
+from kompass.providers.aws.provider import aws_mappings
 from tests.interpreter.fakes import ReviewProvider, payload_of, quote_first_line
 from tests.reporters.sample import ACCOUNT, finding, sample_report
 
-CATALOG = load_mappings().evidence
+CATALOG = aws_mappings().evidence
 USER_ARN = f"arn:aws:iam::{ACCOUNT}:user/alice-admin"
 REPORT = sample_report(
     finding("IAM-007", Status.REVIEW, USER_ARN, None, "관리자 권한 사용자: alice-admin",

@@ -40,6 +40,9 @@ kompass-isms/
 │   │       ├── guard.py     # 읽기 전용 가드
 │   │       ├── tools.py     # 목적별 읽기 전용 조사 도구 (가드가 걸린 점검 세션만 사용)
 │   │       ├── cli_check.py # 해설 평가용 AWS CLI 명령 검사 (botocore 모델)
+│   │       ├── coverage.yaml  # KISA 항목별 자동화 분류 (AWS 룰 커버리지)
+│   │       ├── rules.yaml     # AWS 룰 → KISA 항목, 룰별 ISMS-P 후보
+│   │       ├── evidence_requests.yaml  # KISA 항목별 담당자 증적 요청 (ADR-037)
 │   │       ├── demo.py      # 공개 데모용 가공 AWS 보고서 (ADR-055)
 │   │       ├── evals/       # AWS 해설·증적 평가셋 케이스 로더·채점기·실행기 (ADR-033, ADR-049)
 │   │       ├── collectors/  # 서비스마다 하나 (아래는 수집 대상)
@@ -57,11 +60,9 @@ kompass-isms/
 │   │           ├── registry.py    # AWS 룰 목록 (순서가 finding 순서)
 │   │           └── <서비스>/       # collector와 같은 이름, 룰 하나 = 파일 하나
 │   ├── standards/           # 기준 데이터와 매핑 (공급자 공통)
-│   │   ├── kisa_items.yaml  # KISA 항목 속성 (중요도, 분류, ISMS-P 후보)
-│   │   ├── rules.yaml       # 룰 → KISA 항목, 룰별 ISMS-P 후보
+│   │   ├── kisa_items.yaml  # KISA 항목 속성 (이름, 중요도, 쪽, ISMS-P 후보)
 │   │   ├── isms_p_controls.yaml  # 별표 7 통제항목 101개
-│   │   ├── evidence_requests.yaml  # KISA 항목별 담당자 증적 요청 (ADR-037)
-│   │   ├── data.py          # 매핑 데이터 읽기·검증
+│   │   ├── data.py          # 공용 매핑 + 공급자 매핑 읽기·검증
 │   │   └── mapper.py
 │   ├── interpreter/         # LLM 해설·종합 평가·증적 검토
 │   │   ├── llm.py           # 공급자 인터페이스, Claude 구현체 (ADR-030)
@@ -94,7 +95,7 @@ kompass-isms/
 
 - 공용 코드는 공급자 패키지·레지스트리와 클라우드 SDK를 import하지 않는다. 공급자 패키지끼리도 서로 import하지 않는다. 공급자를 고르는 곳은 `cli.py`, `pipeline.py`, `providers/registry.py`뿐이다. `tests/test_boundaries.py`가 함수 안·`TYPE_CHECKING`·`importlib` import까지 검사한다.
 - 공용 코드가 공급자 정보를 써야 하면 고르는 곳이 인자로 넘긴다. 룰 제목(`rule_titles`, 룰 ID → 제목)은 해설·종합 평가·추가 조사·MCP 서버·Markdown·HTML 리포터의 필수 인자다. 제목을 못 찾으면 룰 ID나 빈 문자열로 대체하는 코드라서, 기본값을 두면 연결을 빠뜨려도 오류 없이 제목만 사라진다.
-- 남은 위반은 `core/snapshots.py`가 AWS `ScanContext`를 쓰는 것 하나이며 스키마 v2(4단계)에서 해소한다. 커버리지·매핑 데이터·마스킹 패턴은 아직 공급자별로 나뉘지 않았다. 진행 상황은 `docs/PLAN.md`의 "클라우드 공급자별 구조 전환"을 따른다.
+- 남은 위반은 `core/snapshots.py`가 AWS `ScanContext`를 쓰는 것 하나이며 스키마 v2(4단계)에서 해소한다. 마스킹 패턴은 아직 공급자별로 나뉘지 않았다. 진행 상황은 `docs/PLAN.md`의 "클라우드 공급자별 구조 전환"을 따른다.
 
 ## 핵심 모델
 
@@ -277,28 +278,31 @@ IAM 역할을 `SecurityAudit`로 제한하는 것과 별개로, 코드 레벨에
 
 ## 매핑 데이터
 
-매핑은 `kompass/standards/`의 YAML 파일 4개로 나눈다 (ADR-025, ADR-037). 중요도와 자동화 분류는 KISA 항목의 속성이므로 룰마다 적지 않는다.
+매핑은 YAML 파일 5개로 나눈다 (ADR-025, ADR-037, ADR-057). 공급자와 무관한 KISA 항목 속성과 ISMS-P 통제항목은 `kompass/standards/`에, 공급자마다 다른 자동화 분류·룰 매핑·증적 요청은 `kompass/providers/<공급자>/`에 둔다. 중요도는 KISA 항목의 속성이고 자동화 분류는 (공급자, 항목)의 속성이므로 룰마다 적지 않는다. 공급자가 `mappings()`로 두 쪽을 합친 `MappingData`를 넘기고, 보고서 집계는 점검한 공급자의 것을 쓴다. 증적 요청은 문구에 AWS 용어가 있어 지금은 통째로 AWS 데이터이며, 클라우드 공통 요청은 두 번째 공급자를 더할 때 나눈다.
 
 ```yaml
-# kisa_items.yaml — 항목 속성의 정본 (COVERAGE.md 요약표와 테스트로 대조)
+# standards/kisa_items.yaml — 공급자와 무관한 항목 속성의 정본 (COVERAGE.md 요약표와 테스트로 대조)
 items:
   CA-10:
     title: 스토리지 리소스 퍼블릭 접근 관리
     importance: 중              # KISA 원문 중요도 (상 | 중 | 하)
     page: 863
-    automation: partial         # full | partial | manual
     isms_p: ["2.10.2"]          # 항목 → ISMS-P 후보
     isms_p_verified: false
 
-# rules.yaml — 룰 → KISA 항목 (RULES.md "KISA" 칸과 테스트로 대조)
+# providers/aws/coverage.yaml — 항목별 자동화 분류 (full | partial | manual). 항목과 하나씩 맞아야 한다
+items:
+  CA-10: partial
+
+# providers/aws/rules.yaml — 룰 → KISA 항목 (RULES.md "KISA" 칸과 테스트로 대조)
 rules:
   S3-001: {kisa: [CA-10], isms_p: ["2.10.2"], kisa_verified: true, isms_p_verified: false}
 
-# isms_p_controls.yaml — 별표 7의 101개 통제항목 번호와 명칭
+# standards/isms_p_controls.yaml — 별표 7의 101개 통제항목 번호와 명칭
 controls:
   "2.10.2": 클라우드 보안
 
-# evidence_requests.yaml — KISA 항목별 담당자 증적 요청 (근거 구절은 원문 색인과 테스트로 대조)
+# providers/aws/evidence_requests.yaml — KISA 항목별 담당자 증적 요청 (근거 구절은 원문 색인과 테스트로 대조)
 items:
   CA-09:
     verified: false             # 요청 문구를 사용자가 원문과 대조해 확인했는가

@@ -22,7 +22,7 @@ from kompass.interpreter.sources import (
     split_isms_p,
     split_kisa,
 )
-from kompass.standards.data import load_mappings
+from kompass.providers.aws.provider import aws_mappings
 
 # knowledge/SOURCES.md와 같아야 한다
 KISA_FILE = "kisa/주요정보통신기반시설 기술적 취약점 분석·평가 방법 상세가이드.pdf"
@@ -58,7 +58,7 @@ def _document(knowledge: Path, relative: str, expected_sha256: str) -> tuple[Pat
 
 
 def build(knowledge: Path) -> SourceIndex:
-    mappings = load_mappings()
+    mappings = aws_mappings()
     kisa_path, kisa_doc = _document(knowledge, KISA_FILE, KISA_SHA256)
     annex_path, annex_doc = _document(knowledge, ANNEX_FILE, ANNEX_SHA256)
     return SourceIndex(
