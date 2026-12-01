@@ -1,4 +1,4 @@
-# 룰 → KISA 항목 → ISMS-P 통제항목 매핑 (ADR-002, ADR-025)
+# AWS 룰 → KISA 항목 → ISMS-P 통제항목 매핑 (ADR-002, ADR-025, ADR-057: 공급자 데이터)
 #
 # docs/RULES.md의 각 룰 "KISA"·"ISMS-P(초안)" 칸과 같아야 한다 (테스트로 검사).
 #   kisa: 이 룰이 판정에 기여하는 KISA 항목. 대응 항목이 없으면 빈 목록

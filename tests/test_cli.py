@@ -27,8 +27,8 @@ from kompass.core.models import (
 )
 from kompass.interpreter.llm import LLMError
 from kompass.interpreter.sources import INDEX_ENV
+from kompass.providers.aws.provider import aws_mappings
 from kompass.reporters.html_reporter import extract_payload
-from kompass.standards.data import load_mappings
 from tests.agent.fakes import ScriptedAgent
 from tests.conftest import AwsFiles
 from tests.interpreter.fakes import (
@@ -289,7 +289,7 @@ def test_unknown_report_format_is_usage_error(aws: None, store: Path) -> None:
 
 @pytest.fixture
 def source_index(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
-    mappings = load_mappings()
+    mappings = aws_mappings()
     index = SourceIndex(
         built_at=datetime(2026, 10, 14, tzinfo=UTC),
         documents={},

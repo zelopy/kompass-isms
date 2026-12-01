@@ -13,12 +13,12 @@ from kompass.core.models import (
     Severity,
     Status,
 )
-from kompass.standards.data import load_mappings
+from kompass.providers.aws.provider import aws_mappings
 from kompass.standards.mapper import build_report
 
 T0 = datetime(2026, 10, 14, 0, 0, tzinfo=UTC)
 ACCOUNT = "123456789012"
-MAPPINGS = load_mappings()
+MAPPINGS = aws_mappings()
 
 
 def _finding(rule_id: str, status: Status, resource: str = "account") -> Finding:

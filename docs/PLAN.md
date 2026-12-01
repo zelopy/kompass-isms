@@ -182,7 +182,11 @@
     - [x] `--target <provider>-<scope_id>`, `--account-id`는 AWS 별칭. 판정 결과와 명령의 공급자가 다르면 중단. `evaluate`는 공급자를 `scan.json`에서 정함
     - [x] HTML 뷰어·MCP 출력의 필드 이름 (같은 커밋에서 스키마와 함께). MCP는 새 이름만 (사용자 결정, 2026-12-01)
     - [x] 호환 테스트: 옛 경로 점검으로 해설→보고서까지(완료: 버전 1 파일·위치로 재판정·보고서, 버전 1 위치 해설 부착, 두 배치에 걸친 최근 점검), 예전 명령·옵션(완료: 별칭 결과 동일, `--target`·`--account-id`, 공급자 불일치)
-  - [ ] 공급자별 커버리지(`coverage.yaml`)·룰 매핑·증적 요청 분리, COVERAGE.md 공급자별 표
+  - [x] 공급자별 커버리지(`coverage.yaml`)·룰 매핑·증적 요청 분리, COVERAGE.md 공급자별 표 (2026-12-01)
+    - [x] 데모·평가셋을 AWS 공급자 패키지로 (`providers/aws/demo.py`, `providers/aws/evals/`, 사용자 결정)
+    - [x] 자동화 분류는 `providers/aws/coverage.yaml`, 룰 매핑·증적 요청은 문구 그대로 `providers/aws/`로. 증적 요청의 공통분 분리는 두 번째 공급자를 더할 때 (사용자 결정)
+    - [x] `Provider.mappings()`, 보고서 집계는 점검한 공급자의 매핑으로. 출력 비교: 매핑 데이터 해시만 다름
+    - COVERAGE.md는 지금 AWS 표 하나다. 공급자별 표는 두 번째 공급자를 더할 때 만든다
   - [ ] 공용 부품 추출: 수집 오류 분류기, 마스킹 식별자 체계, 가드 계약 테스트
   - [ ] 기준값 `aws:` 아래로 이동, 예전 모양 읽기·안내, 섞이면 중단
   - [ ] ARCHITECTURE.md·RULES.md·MANUAL.md 갱신 (CLI 명령 예시 포함)

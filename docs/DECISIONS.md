@@ -617,6 +617,7 @@
     - mapper는 점검한 공급자의 커버리지로 항목 결과를 집계한다. 같은 KISA 항목이 공급자마다 `full`·`partial`이 다를 수 있다 (예: CA-03은 AWS `full`, Azure는 조건부 액세스 수집 가능 여부에 따라 정함).
     - 새 공급자의 룰 매핑은 원문 근거를 확인하기 전까지 `kisa_verified: false`다 (원칙 7). 공급자 용어로 바꾼 증적 요청도 원문과 다시 대조한다 (ADR-037).
     - `COVERAGE.md`는 공급자별 표로 나누고, 동기화 테스트는 공급자별 `coverage.yaml`과 대조한다.
+    - 구현 (2026-12-01, 사용자 결정): 증적 요청은 공통분을 지금 나누지 않고 문구 그대로 AWS 데이터로 옮긴다. AWS만 있는 지금은 무엇이 클라우드 공통인지 가를 기준이 없고, 문구를 바꾸면 원문 대조를 다시 해야 한다(원칙 7). 두 번째 공급자를 더할 때 그 공급자의 요청과 비교해 공통분을 나눈다. 공개 데모와 해설·증적 평가셋은 내용이 AWS 전용(가짜 AWS 계정·ARN, botocore 작업 이름 정답)이라 `providers/aws/`로 옮겼다. 공급자는 `mappings()`로 공용 데이터와 자기 데이터를 합친 `MappingData`를 넘기고, 자동화 분류가 KISA 항목과 하나씩 맞지 않으면 불러오지 않는다. 출력 비교에서 달라진 것은 매핑 데이터 해시뿐이다. COVERAGE.md는 AWS 표 하나로 두고 표가 AWS 기준임을 밝혔다.
   - 스키마 (형식 버전 2).
     - 점검 대상: `account_id`를 `provider` + `scope_id`로 바꾼다. `scope_id` 형식은 공급자가 검증한다 (AWS 12자리 숫자, Azure 구독 GUID, GCP 프로젝트 ID). `caller_arn` → `principal`, `home_region`·`regions`·`excluded_regions` → `home_location`·`locations`·`excluded_locations`. AWS 전용 값(`partition` 등)은 `provider_details`에 둔다.
     - 대상 모델: `ScanManifest`, `Snapshot`, `EvaluationReport`, `ExplanationReport`, `InvestigationReport`, `EvidenceReviewReport`. 각 `format_version`을 2로 올린다.

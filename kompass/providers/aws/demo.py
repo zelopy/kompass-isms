@@ -44,7 +44,7 @@ from kompass.core.models import (
     Status,
     TokenUsage,
 )
-from kompass.standards.data import load_mappings
+from kompass.providers.aws.provider import aws_mappings
 from kompass.standards.mapper import build_report
 
 DEMO_PATH = Path("docs/demo/index.html")  # 저장소 루트 기준
@@ -462,7 +462,7 @@ def demo_report() -> AuditReport:
         skipped_rules=("BKP-001", "BKP-002", "BKP-003"),
         findings=_findings(),
     )
-    base = build_report(manifest, evaluation, load_mappings())
+    base = build_report(manifest, evaluation, aws_mappings())
     # build_report는 생성 시각을 현재 시각으로 넣는다. 데모는 고정 시각으로 바꾼다
     # (model_copy는 막혀 있으므로 with_* 메서드처럼 다시 검증해 만든다, ADR-001)
     base = AuditReport.model_validate({**base.model_dump(), "generated_at": _T})

@@ -2,6 +2,8 @@
 
 import re
 from collections.abc import Callable
+from functools import cache
+from importlib.resources import files
 
 from kompass.core.collect import Collector
 from kompass.core.models import ScanTarget
@@ -18,6 +20,7 @@ from kompass.providers.aws.collectors.s3 import S3Collector
 from kompass.providers.aws.rules.registry import RULES
 from kompass.providers.aws.session import ScanContext
 from kompass.providers.aws.tools import AwsToolset, ToolContext
+from kompass.standards.data import MappingData, load_mappings
 
 _ACCOUNT_ID = re.compile(r"^\d{12}$")
 
@@ -35,6 +38,12 @@ COLLECTORS: dict[str, Callable[[], Collector[ScanContext]]] = {
 }
 
 
+@cache
+def aws_mappings() -> MappingData:
+    """AWS 매핑 데이터. 공급자 데이터 파일은 이 패키지(`coverage.yaml` 등)에 있다."""
+    return load_mappings(files("kompass.providers.aws"))
+
+
 class AwsProvider:
     """`kompass.providers.base.Provider[ScanContext]` 구현."""
 
@@ -49,6 +58,9 @@ class AwsProvider:
     @property
     def rules(self) -> tuple[BaseRule, ...]:
         return RULES
+
+    def mappings(self) -> MappingData:
+        return aws_mappings()
 
     def scan_target(self, scan: ScanContext) -> ScanTarget:
         """점검 대상 ID는 12자리 계정 ID다 (공용 모델은 경로에 안전한 문자만 검사한다)."""

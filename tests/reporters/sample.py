@@ -36,7 +36,7 @@ from kompass.core.models import (
     Status,
     TokenUsage,
 )
-from kompass.standards.data import load_mappings
+from kompass.providers.aws.provider import aws_mappings
 from kompass.standards.mapper import build_report
 
 T0 = datetime(2026, 10, 13, 23, 7, 54, tzinfo=UTC)  # KST 2026-10-14 08:07:54
@@ -85,7 +85,7 @@ def sample_report(*findings: Finding, skipped: tuple[str, ...] = ()) -> AuditRep
         skipped_rules=skipped,
         findings=findings,
     )
-    return build_report(manifest, evaluation, load_mappings())
+    return build_report(manifest, evaluation, aws_mappings())
 
 
 DEFAULT = sample_report(
