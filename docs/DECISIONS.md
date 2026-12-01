@@ -686,20 +686,20 @@
 - 범위 밖: Azure·GCP 구현과 새 의존성(`azure-identity`, `azure-mgmt-*`, `msgraph-sdk` 등), 공급자별 가드 구현 방식, 실습 환경(`lab/`)의 공급자별 구성. 공급자를 추가할 때 별도 ADR로 정한다.
 
 ## ADR-058 Azure 공급자 추가
-- 상태: 제안 (초안, 2026-12-02). 사용자 검토 전이다. 아래 "미결"은 사용자 결정이 필요하고, "확인 필요"는 구현 첫 단계에서 실제 SDK·실습 구독으로 확인한다.
+- 상태: 채택 (사용자 결정, 2026-12-02). 미결 4건을 정했고(아래 "사용자 결정"), 가드 위치는 설치한 SDK로 확인했다("확인 결과"). 남은 "확인 필요"는 실습 구독에서 확인한다.
 - 맥락:
   - ADR-057로 공급자별 패키지 구조를 마쳤다. 새 공급자가 갖출 것은 ARCHITECTURE.md "공급자 추가"에 있다.
   - Azure는 점검 대상이 두 층이다. 리소스(스토리지 계정, 네트워크 보안 그룹 등)는 구독 단위로 Azure Resource Manager(ARM) API로 조회하고, 계정·MFA·조건부 액세스는 테넌트 단위로 Microsoft Graph API(Entra ID)로 조회한다. SDK도 다르다 (`azure-mgmt-*`는 azure-core HTTP 파이프라인, `msgraph-sdk`는 Kiota 미들웨어).
   - Azure는 이름 규칙으로 읽기 전용을 판정할 수 없다. 스토리지 계정 키를 돌려주는 `listKeys`는 POST이고 이름이 `list`로 시작한다. 내장 Reader 역할에는 `listKeys` 권한이 없지만, 가드는 역할에 기대지 않는다 (ADR-004의 이중 보장).
 - 결정 (제안):
   - 점검 대상: 구독 하나를 점검 대상(`scope_id` = 구독 ID)으로 한다. 테넌트 ID는 `provider_details.tenant_id`에 남긴다. Entra ID 결과는 테넌트 단위라 같은 테넌트의 구독마다 같게 나오며, finding의 리소스를 `tenant`로 두어 구분한다.
-  - 의존성 (사용자 확인 필요, CLAUDE.md): `azure-identity`, `azure-mgmt-resource`(구독·리소스 그룹), `azure-mgmt-network`(네트워크 보안 그룹), `azure-mgmt-storage`(스토리지 계정), `azure-mgmt-monitor`(활동 로그 진단 설정), `azure-mgmt-security`(Defender for Cloud 플랜), `msgraph-sdk`(Entra ID). AWS만 쓰는 사용자에게 부담이 없도록 선택 설치(`uv sync --extra azure`, `pyproject.toml`의 optional dependencies)로 둔다. Azure 코드는 Azure SDK가 없으면 `kompass azure …`를 실행할 때 설치 방법을 안내하고 멈춘다.
-  - 인증: `azure-identity`의 자격증명을 명시적으로 고른다 (`--auth cli`: `az login` 세션, `--auth service-principal`: 환경 변수의 서비스 주체). 여러 자격증명을 차례로 시도하는 `DefaultAzureCredential`은 어느 주체로 점검했는지 모호해져 쓰지 않는다. 세션을 열 때 구독을 조회해 `--subscription`과 다르면 중단한다 (AWS `--account-id`와 같은 규칙).
+  - 의존성 (사용자 승인, 2026-12-02): `azure-identity`, `azure-mgmt-resource`(구독·리소스 그룹), `azure-mgmt-network`(네트워크 보안 그룹), `azure-mgmt-storage`(스토리지 계정), `azure-mgmt-monitor`(활동 로그 진단 설정), `azure-mgmt-security`(Defender for Cloud 플랜), `msgraph-sdk`(Entra ID). AWS만 쓰는 사용자에게 부담이 없도록 선택 설치(`uv sync --extra azure`, `pyproject.toml`의 optional dependencies)로 둔다. Azure 코드는 Azure SDK가 없으면 `kompass azure …`를 실행할 때 설치 방법을 안내하고 멈춘다.
+  - 인증: `azure-identity`의 자격증명을 명시적으로 고른다 (`--auth cli`: `az login` 세션(기본값, 사용자 결정), `--auth service-principal`: 환경 변수의 서비스 주체). 여러 자격증명을 차례로 시도하는 `DefaultAzureCredential`은 어느 주체로 점검했는지 모호해져 쓰지 않는다. 세션을 열 때 구독을 조회해 `--subscription`과 다르면 중단한다 (AWS `--account-id`와 같은 규칙).
   - 권한 (최소, 점검 주체에 부여): 구독 `Reader`, Defender 플랜 조회에 `Security Reader`, Graph 애플리케이션 권한 `Policy.Read.All`(보안 기본값·조건부 액세스), `Directory.Read.All`(사용자). MFA 등록 현황(`userRegistrationDetails`)은 Entra ID P1/P2 라이선스가 필요하고 필요한 Graph 권한이 문서마다 달라(`UserAuthenticationMethod.Read.All`, `Reports.Read.All`, `AuditLog.Read.All`) 1차 범위에서 빼고 확인 필요로 둔다.
   - 읽기 전용 가드 (CLAUDE.md 원칙 2):
     - ARM: 모든 `azure-mgmt-*` 클라이언트를 가드 팩토리 하나로만 만들고(`read_only_client()`, AWS `read_only_session()`과 같은 원칙), azure-core 파이프라인의 `per_call_policies`에 가드 정책을 넣는다. 정책의 `on_request`가 HTTP 메서드와 경로를 허용 목록과 대조해, 목록 밖이면 요청이 전송 계층에 닿기 전에 공용 `ReadOnlyViolation`을 낸다. 허용은 (메서드, 경로 패턴) 쌍의 목록이다. 이름 접두사나 메서드만으로 허용하지 않는다.
-    - Graph: `GraphClientFactory.create_with_custom_middleware()`로 Kiota 미들웨어 맨 앞에 가드 핸들러를 넣고, 같은 방식의 (메서드, 경로) 허용 목록으로 막는다.
-    - 가드가 조용히 빠지는 경로를 막는다: Graph는 `microsoft-kiota-http` 1.13.0 이상과 오래된 `msgraph-core`의 조합에서 미들웨어 전체가 실행되지 않는 문제가 보고되었다 (msgraph-sdk-python-core 이슈 #1128, PR #1129로 수정). 의존성 버전을 고정하고, 가드 계약 테스트가 실제 SDK 클라이언트에서 쓰기 요청이 전송 계층에 닿지 않는 것을 확인한다.
+    - Graph: 가드를 httpx 전송 계층(실제 전송을 감싸는 전송 객체)에 두고, 같은 방식의 (메서드, 경로) 허용 목록으로 막는다. 처음에는 Kiota 미들웨어에 두려 했으나, 설치한 버전에서 HTTP 클라이언트를 직접 호출하면 미들웨어가 실행되지 않음을 확인했다(아래 "확인 결과"). 전송 계층은 모든 요청이 거치므로 미들웨어 실행 여부와 관계없이 막는다.
+    - 가드가 조용히 빠지는 경로를 막는다: Graph는 `microsoft-kiota-http` 1.13.0 이상과 오래된 `msgraph-core`의 조합에서 미들웨어 전체가 실행되지 않는 문제가 보고되었다 (msgraph-sdk-python-core 이슈 #1128, PR #1129로 수정). 가드 계약 테스트는 SDK 호출 경로와 HTTP 클라이언트 직접 호출을 모두 시험해, 어느 쪽이든 쓰기 요청이 실제 전송에 닿지 않는 것을 확인한다.
     - 토큰 발급(`login.microsoftonline.com`)은 자격증명 라이브러리 자체의 요청이라 가드 대상이 아니다. 점검 대상 리소스를 바꾸지 않으며, AWS `sts:AssumeRole` 예외(ADR-020)와 같은 성격이다.
     - 1차 허용 목록 (모두 GET): 구독 조회, 리소스 그룹 목록, 스토리지 계정 목록·조회, Blob 서비스 속성 조회, 네트워크 보안 그룹 목록, 구독 활동 로그 진단 설정 목록, Defender for Cloud 가격 책정(플랜) 목록, Graph 보안 기본값 정책 조회. 명시적 금지 예: `listKeys`, `listAccountSas`, `listServiceSas`(스토리지 비밀값). Azure Resource Graph 쿼리는 조회지만 POST라 1차에서 쓰지 않는다.
   - 수집 실패 분류: `AzureErrorClassifier` (ADR-057 `ErrorClassifier`). `AuthorizationFailed`·`Forbidden` 등은 ERROR로 기록, 자격증명 만료·무효(`ClientAuthenticationError`)는 세션 중단, collector가 지정한 "설정 없음"(예: `ResourceNotFound`)은 `Absent`.
@@ -723,15 +723,17 @@
   - CLI: `kompass azure scan --subscription <구독 ID> [--tenant <테넌트 ID>] [--auth cli|service-principal]`, `kompass azure collect`. 추가 조사·MCP(`azure investigate`·`azure mcp`)는 2차.
   - 테스트: moto 같은 Azure 모의 서버가 없으므로, azure-core·Kiota의 전송 계층을 가짜로 바꿔 응답을 고정한다. 가드 계약 테스트(`tests/providers/test_guard_contract.py`)에 Azure 사례를 넣는다 (쓰기 요청이 전송 계층에 닿지 않음, 허용한 GET은 통과).
   - 진행 순서: (1) 이 ADR 채택과 의존성 승인 (2) Azure 세션·가드·계약 테스트 (실제 요청 없이) (3) 실습 구독에서 가드·권한 확인 (4) collector·룰을 하나씩 (룰마다 PASS·FAIL·ERROR 테스트 먼저) (5) 매핑 원문 확인.
-- 미결 (사용자 결정 필요):
-  - 새 의존성 추가와 선택 설치(`--extra azure`) 방식
-  - 1차 범위: Entra ID(AZENT-001)를 넣을지. 넣으면 Graph 애플리케이션 권한 관리자 동의가 필요하다
-  - 실습 구독: Terraform(`lab/azure/`, azurerm)으로 취약 리소스를 만들지. 실행은 사용자가 한다 (원칙 6)
-  - 인증 기본값 (`--auth cli` 제안)
-- 확인 필요 (구현 첫 단계):
-  - azure-core 정책의 `on_request`에서 예외를 내면 요청이 전송되지 않는지 (가짜 전송 계층으로 계약 테스트)
-  - 사용하는 `msgraph-sdk`·`msgraph-core`·`microsoft-kiota-http` 버전 조합에서 사용자 미들웨어가 실행되는지
-  - `userRegistrationDetails`(MFA 등록 현황)의 필요 권한과 라이선스, 조건부 액세스 정책 조회의 라이선스 영향
+- 사용자 결정 (2026-12-02):
+  - 의존성: 선택 설치 `azure`로 추가했다 (`uv sync --extra azure`). 설치된 버전: `azure-identity` 1.27.1, `azure-mgmt-resource` 26.0.0, `azure-mgmt-network` 33.2.0, `azure-mgmt-storage` 25.3.0, `azure-mgmt-monitor` 7.0.0, `azure-mgmt-security` 7.0.0, `msgraph-sdk` 1.65.0 (`msgraph-core` 1.5.2, `microsoft-kiota-http` 1.19.0, `azure-core` 1.41.0).
+  - 1차 범위: 권장안대로 Entra ID(AZENT-001)를 넣는다. Graph 권한은 보안 기본값 조회에 필요한 `Policy.Read.All` 하나만 요청한다(`Directory.Read.All`은 사용자 단위 룰을 더할 때). 관리자 동의가 없으면 이 룰은 ERROR다 (원칙 3). 보안 기본값이 꺼져 있으면 조건부 액세스로 MFA를 강제할 수 있으므로 REVIEW로 둔다.
+  - 실습 구독: Terraform(`lab/azure/`, `azurerm` 프로바이더)으로 1차 후보 룰의 취약·양호 리소스를 만든다. 실행(`terraform apply/destroy`)은 사용자가 한다 (원칙 6). 운영 리소스와 분리된 샌드박스 구독을 권한다. 테넌트 전체에 영향을 주는 보안 기본값은 Terraform으로 바꾸지 않고 현재 상태를 읽기만 한다. Defender for Cloud 플랜은 비용 때문에 무료(`Free`)를 기본으로 둔다. 활동 로그를 보낼 곳(스토리지 계정 또는 Log Analytics 작업 영역)은 소량의 비용이 들 수 있다.
+  - 인증 기본값: `--auth cli` (`az login` 세션).
+- 확인 결과 (2026-12-02, 설치한 SDK로 실제 요청 없이 확인. 요청은 가드에서 막히거나 가짜 전송 계층에서 끝난다):
+  - ARM: `per_call_policies`에 넣은 정책의 `on_request`에서 예외를 내면 `storage_accounts.list_keys`(POST)가 전송 계층에 닿지 않았다(전송 호출 0회). 허용한 GET(`storage_accounts.list`)은 가드를 지나 전송 계층에 닿았다.
+  - Graph: Kiota 미들웨어 맨 앞에 넣은 가드는 `GraphServiceClient` 호출 경로에서는 실행되어 POST를 막았지만, `GraphClientFactory`가 만든 HTTP 클라이언트를 직접 호출하면 실행되지 않아 POST가 전송 계층에 닿았다. 가드를 httpx 전송 계층에 두니 두 경로 모두 POST가 막히고 GET만 닿았다. 그래서 Graph 가드는 전송 계층에 둔다.
+- 확인 필요 (실습 구독):
+  - 실제 구독에서 가드가 허용 목록의 GET만 내보내는지, `Reader`·`Security Reader`·`Policy.Read.All`로 1차 룰의 조회가 모두 되는지
+  - `userRegistrationDetails`(MFA 등록 현황)의 필요 권한과 라이선스, 조건부 액세스 정책 조회의 라이선스 영향 (2차 룰 후보)
 - 범위 밖: GCP, Azure 추가 조사 도구, 해설의 조치 명령 일반화(`Remediation.commands`, `az` CLI)는 Azure 해설이 필요할 때 정한다.
 - 참고 자료: azure-core `SansIOHTTPPolicy`·`per_call_policies` (Microsoft Learn), Graph SDK 미들웨어 사용자 지정 (Microsoft Learn "Customize the Microsoft Graph SDK service client"), 스토리지 내장 역할과 `listKeys` (Microsoft Learn "Azure built-in roles for Storage"), Graph 권한 (`identitySecurityDefaultsEnforcementPolicy` 조회, 조건부 액세스 정책 목록), Azure Resource Graph REST API, msgraph-sdk-python-core 이슈 #1128.
 

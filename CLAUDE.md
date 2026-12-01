@@ -30,6 +30,7 @@
 
 - Python 3.12, 패키지 관리 `uv`
 - boto3, pydantic v2, typer, PyYAML
+- Azure (선택 설치 `azure`, ADR-058): azure-identity, azure-mgmt-*, msgraph-sdk
 - 테스트: pytest, moto
 - 린트/포맷/타입: ruff, mypy (strict)
 - LLM: anthropic (Claude API, 공급자 인터페이스 뒤. 로컬 LLM은 자리만 둠), MCP: mcp
@@ -39,6 +40,7 @@
 
 ```bash
 uv sync                          # 의존성 설치
+uv sync --extra azure            # Azure 공급자 의존성까지 설치
 uv run pytest                    # 전체 테스트
 uv run pytest tests/providers/aws/rules -k S3  # 일부 테스트
 uv run pytest -m lab             # 실습 계정 통합 테스트 (실제 AWS, 읽기 전용, 기본 실행에서 제외)
