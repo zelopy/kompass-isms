@@ -21,6 +21,7 @@ from kompass.providers.aws.collectors.s3 import S3Collector
 from kompass.providers.aws.identifiers import AwsIdentifiers
 from kompass.providers.aws.rules.registry import RULES
 from kompass.providers.aws.session import ScanContext
+from kompass.providers.aws.settings import AwsSettings
 from kompass.providers.aws.tools import AwsToolset, ToolContext
 from kompass.standards.data import MappingData, load_mappings
 
@@ -68,8 +69,12 @@ class AwsProvider:
         return COLLECTORS
 
     @property
-    def rules(self) -> tuple[BaseRule, ...]:
+    def rules(self) -> tuple[BaseRule[AwsSettings], ...]:
         return RULES
+
+    @property
+    def settings_model(self) -> type[AwsSettings]:
+        return AwsSettings
 
     def profile(self) -> ProviderProfile:
         return aws_profile()

@@ -5,9 +5,9 @@ collector 규약: 값이 None이면 "설정 없음", 키가 없으면 "수집 �
 
 from typing import Any, Final
 
-from kompass.config import Settings
 from kompass.core.models import Finding, Snapshot, Status
 from kompass.core.rules.base import ACCOUNT_RESOURCE, BaseRule, errors_evidence, errors_for
+from kompass.providers.aws.settings import AwsSettings
 
 BLOCK_SETTINGS = (
     "BlockPublicAcls",
@@ -39,7 +39,7 @@ def account_block(snapshot: Snapshot) -> Any:
     return snapshot.data.get("account_public_access_block", MISSING)
 
 
-class BucketRule(BaseRule):
+class BucketRule(BaseRule[AwsSettings]):
     """버킷별로 판정하는 룰. 하위 룰은 `judge`만 구현한다."""
 
     service = "s3"
@@ -47,14 +47,14 @@ class BucketRule(BaseRule):
     def judge(
         self,
         snapshot: Snapshot,
-        settings: Settings,
+        settings: AwsSettings,
         name: str,
         region: str | None,
         details: dict[str, Any],
     ) -> Finding:
         raise NotImplementedError
 
-    def evaluate(self, snapshot: Snapshot, settings: Settings) -> list[Finding]:
+    def evaluate(self, snapshot: Snapshot, settings: AwsSettings) -> list[Finding]:
         data = snapshot.data
         if "buckets" not in data:
             return [

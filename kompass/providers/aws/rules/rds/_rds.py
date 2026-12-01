@@ -9,9 +9,9 @@
 from dataclasses import dataclass
 from typing import Any
 
-from kompass.config import Settings
 from kompass.core.models import Finding, Snapshot, Status
 from kompass.core.rules.base import ACCOUNT_RESOURCE, BaseRule, errors_evidence
+from kompass.providers.aws.settings import AwsSettings
 
 OPERATIONS = {
     "db_instances": "rds:DescribeDBInstances",
@@ -43,22 +43,22 @@ def _relational(item: dict[str, Any]) -> bool:
     return not engine.startswith(_NON_RELATIONAL)
 
 
-class RdsRule(BaseRule):
+class RdsRule(BaseRule[AwsSettings]):
     """하위 룰은 `_assess`로 대상 하나의 (상태, 메시지, evidence)만 정한다."""
 
     service = "rds"
     cluster_level = True  # False면 모든 인스턴스를 인스턴스 단위로 판정
 
-    def _assess(self, target: Target, settings: Settings) -> tuple[Status, str, dict[str, Any]]:
+    def _assess(self, target: Target, settings: AwsSettings) -> tuple[Status, str, dict[str, Any]]:
         raise NotImplementedError
 
     def _assess_in_region(
-        self, target: Target, data: dict[str, Any], snapshot: Snapshot, settings: Settings
+        self, target: Target, data: dict[str, Any], snapshot: Snapshot, settings: AwsSettings
     ) -> tuple[Status, str, dict[str, Any]]:
         """리전의 다른 수집 데이터(파라미터 그룹 등)가 필요한 룰은 이것을 재정의한다."""
         return self._assess(target, settings)
 
-    def evaluate(self, snapshot: Snapshot, settings: Settings) -> list[Finding]:
+    def evaluate(self, snapshot: Snapshot, settings: AwsSettings) -> list[Finding]:
         findings: list[Finding] = []
         kinds = ("db_instances", "db_clusters") if self.cluster_level else ("db_instances",)
         for region, data in snapshot.data.get("regions", {}).items():

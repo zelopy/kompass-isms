@@ -63,7 +63,7 @@ KISA 판단 기준에는 "기관 정책에 따라", "주기적으로 검토", "�
 
 ### CA-01 사용자 계정 관리 (상, 854쪽) — partial
 - 기준: 불필요한 계정(퇴직·전직·휴직, 장기간 미사용)이 활성 상태이면 취약.
-- 자동: 자격증명 보고서로 장기 미사용 콘솔 비밀번호·액세스 키를 판정한다 (IAM-005). 기간은 `iam.unused_credential_days`.
+- 자동: 자격증명 보고서로 장기 미사용 콘솔 비밀번호·액세스 키를 판정한다 (IAM-005). 기간은 `aws.iam.unused_credential_days`.
 - 사람: 퇴직·전직 등 인사 사유로 불필요해진 계정인지 판단한다. kompass는 사용자 목록과 마지막 사용일을 증적으로 낸다.
 
 ### CA-02 사용자 정책 관리 (중, 855쪽) — partial
@@ -127,14 +127,14 @@ KISA 판단 기준에는 "기관 정책에 따라", "주기적으로 검토", "�
 - 자동: S3 버킷 정책의 `aws:SecureTransport` 강제 여부 (S3-007, 근거 수준 해석).
 - 자동: RDS·Aurora 파라미터 그룹의 SSL 강제 설정(`rds.force_ssl`, `require_secure_transport`) (RDS-005, ADR-051). Oracle 등 파라미터로 강제하지 않는 엔진은 REVIEW.
 - 자동: ALB·NLB·Classic 리스너 중 HTTPS 리디렉션 없이 요청을 처리하는 평문 리스너 (ELB-001, ADR-052). TCP·UDP 리스너는 REVIEW.
-- 자동: HTTPS·TLS·SSL 리스너 보안 정책이 기준 버전(`elb.min_tls_version`, 기본 TLS 1.2) 미만 프로토콜을 허용하는지 (ELB-002).
+- 자동: HTTPS·TLS·SSL 리스너 보안 정책이 기준 버전(`aws.elb.min_tls_version`, 기본 TLS 1.2) 미만 프로토콜을 허용하는지 (ELB-002).
 - 사람: 로드 밸런서와 대상 사이 구간, 암호 스위트, 인증서 키 길이.
 - 사람: 서버 원격 접근, 데이터 이관 경로 등 API로 보이지 않는 구간.
 
 ### CA-13 클라우드 서비스 사용자 계정 로깅 설정 (상, 866쪽) — full
 - 기준: 사용자 계정 로깅이 기관 정책에 따라 설정되어 있으면 양호.
 - 자동: `cloudtrail:DescribeTrails`, `GetTrailStatus`, `GetEventSelectors`로 멀티 리전 추적, 로깅 활성 상태, 관리 이벤트(읽기·쓰기) 기록을 판정한다.
-- "기관 정책"은 설정으로 받는다: 읽기 이벤트 기록 요구(`cloudtrail.require_read_events`, 기본 true). 로그 전달 오류(`LatestDeliveryError`)는 증적으로 남긴다.
+- "기관 정책"은 설정으로 받는다: 읽기 이벤트 기록 요구(`aws.cloudtrail.require_read_events`, 기본 true). 로그 전달 오류(`LatestDeliveryError`)는 증적으로 남긴다.
 
 ### CA-14 인스턴스 로깅 설정 (중, 867쪽) — partial
 - 자동: VPC별로 네트워크 인터페이스가 모두 활성 흐름 로그로 기록되는지 판정한다 (VPC-003). 근거 수준은 해석이다.
@@ -150,14 +150,14 @@ KISA 판단 기준에는 "기관 정책에 따라", "주기적으로 검토", "�
 - CloudTrail S3 데이터 이벤트로 버킷 접근을 기록하는 경우: 룰은 하나의 서비스 스냅샷만 본다는 원칙을 유지해 S3-005에서는 인정하지 않는다. 데이터 이벤트를 쓰는 조직에서는 FAIL이 나올 수 있으며, 에이전트 추가 조사가 CloudTrail 설정을 조회해 해석에 반영한다 (ADR-015). 이때도 status는 바꾸지 않는다.
 
 ### CA-17 로그 보관 기간 설정 (중, 870쪽) — partial
-- 자동: 보안 로그 그룹(추적·흐름 로그 대상, `/aws/rds/` 등)의 CloudWatch Logs 보존 기간(LOG-001)과 CloudTrail 로그 버킷의 수명주기 삭제 규칙(CT-002)을 `logs.min_retention_days`(기본 365일)와 비교한다.
+- 자동: 보안 로그 그룹(추적·흐름 로그 대상, `/aws/rds/` 등)의 CloudWatch Logs 보존 기간(LOG-001)과 CloudTrail 로그 버킷의 수명주기 삭제 규칙(CT-002)을 `aws.logs.min_retention_days`(기본 365일)와 비교한다.
 - 사람: 보관 정책 자체의 수립 여부, 로그 백업.
 
 ### CA-18 백업 사용 여부 (중, 871쪽) — partial
-- 자동: RDS 자동 백업 보존 기간이 `rds.min_backup_retention_days`(기본 7일) 미만이면 FAIL (RDS-004).
+- 자동: RDS 자동 백업 보존 기간이 `aws.rds.min_backup_retention_days`(기본 7일) 미만이면 FAIL (RDS-004).
 - 자동: 리전별 AWS Backup 계획(규칙과 리소스 선택이 모두 있는지, BKP-001). 계획이 없으면 다른 백업 수단이 있을 수 있어 REVIEW.
-- 자동: 계획 규칙의 보존 기간을 `backup.min_retention_days`(기본 7일)와 비교 (BKP-002).
-- 자동: AWS Backup으로 백업된 리소스의 마지막 백업이 `backup.max_backup_age_days`(기본 7일) 이내인지 (BKP-003). "백업이 수행된 경우"를 직접 본다.
+- 자동: 계획 규칙의 보존 기간을 `aws.backup.min_retention_days`(기본 7일)와 비교 (BKP-002).
+- 자동: AWS Backup으로 백업된 리소스의 마지막 백업이 `aws.backup.max_backup_age_days`(기본 7일) 이내인지 (BKP-003). "백업이 수행된 경우"를 직접 본다.
 - 사람: AWS Backup 밖의 백업(EBS 스냅샷 수명주기, 직접 만든 스냅샷 등), 백업 대상이 기관 정책에 맞는지, 백업 주기, 복구 시험.
 - 사람: 백업·복구 절차 수립과 주기적 검토.
 

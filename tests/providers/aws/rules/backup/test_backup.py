@@ -4,11 +4,11 @@ from typing import Any
 
 import pytest
 
-from kompass.config import BackupSettings, Settings
 from kompass.core.models import CollectError, Finding, Status
 from kompass.providers.aws.rules.backup.bkp_001_backup_plan import Bkp001BackupPlan
 from kompass.providers.aws.rules.backup.bkp_002_retention import Bkp002Retention
 from kompass.providers.aws.rules.backup.bkp_003_recent_backup import Bkp003RecentBackup
+from kompass.providers.aws.settings import AwsSettings, BackupSettings
 from tests.providers.aws.rules.backup.data import (
     REGION,
     TABLE,
@@ -26,10 +26,10 @@ BKP003 = Bkp003RecentBackup()
 
 
 def _run(
-    rule: Any, data: dict[str, Any], *errors: CollectError, settings: Settings | None = None
+    rule: Any, data: dict[str, Any], *errors: CollectError, settings: AwsSettings | None = None
 ) -> list[Finding]:
     snap = snapshot({REGION: data}, errors)
-    findings: list[Finding] = rule.evaluate(snap, settings or Settings())
+    findings: list[Finding] = rule.evaluate(snap, settings or AwsSettings())
     assert all(f.region == REGION for f in findings)
     return findings
 
@@ -170,7 +170,7 @@ def test_bkp002_fail_when_any_rule_is_short() -> None:
 
 
 def test_bkp002_uses_configured_minimum() -> None:
-    settings = Settings(backup=BackupSettings(min_retention_days=90))
+    settings = AwsSettings(backup=BackupSettings(min_retention_days=90))
     assert _one(BKP002, {"plans": [plan()]}, settings=settings).status == Status.FAIL
 
 
@@ -234,7 +234,7 @@ def test_bkp003_fail_with_stale_backup() -> None:
 def test_bkp003_boundary_and_configured_limit() -> None:
     data = {"protected_resources": [protected(last="2026-10-11T00:00:00Z")]}  # 정확히 7일
     assert _one(BKP003, data).status == Status.PASS
-    settings = Settings(backup=BackupSettings(max_backup_age_days=1))
+    settings = AwsSettings(backup=BackupSettings(max_backup_age_days=1))
     assert _one(BKP003, data, settings=settings).status == Status.FAIL
 
 

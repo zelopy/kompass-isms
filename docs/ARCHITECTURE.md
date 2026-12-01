@@ -20,7 +20,7 @@ LLM(Interpreter)은 파이프라인 맨 뒤에서 이미 확정된 finding을 �
 kompass-isms/
 ├── kompass/
 │   ├── cli.py
-│   ├── config.py            # 판정 기준값(kompass.yaml)·LLM 설정
+│   ├── config.py            # kompass.yaml 읽기: 공급자별 판정 기준값 + 공용 LLM 설정
 │   ├── pipeline.py          # 수집 → 저장 → 판정 → 결과 파일 (공급자를 고르는 곳)
 │   ├── core/                # 공급자를 모르는 공용 코드 (ADR-057)
 │   │   ├── models.py        # 공용 pydantic 모델
@@ -41,6 +41,7 @@ kompass-isms/
 │   │       ├── session.py   # 세션, 리전
 │   │       ├── guard.py     # 읽기 전용 가드
 │   │       ├── identifiers.py  # AWS 식별자 체계 (ARN, 리소스·고유·계정 ID, 이름 키)
+│   │       ├── settings.py  # AWS 판정 기준값 (kompass.yaml의 aws:)
 │   │       ├── tools.py     # 목적별 읽기 전용 조사 도구 (가드가 걸린 점검 세션만 사용)
 │   │       ├── cli_check.py # 해설 평가용 AWS CLI 명령 검사 (botocore 모델)
 │   │       ├── coverage.yaml  # KISA 항목별 자동화 분류 (AWS 룰 커버리지)
@@ -226,7 +227,7 @@ class Rule(Protocol):
   - 룰 코드의 예외는 잡지 않는다. 버그를 ERROR finding으로 숨기지 않는다.
   - finding의 `collected_at`은 스냅샷의 수집 시각이다 (판정 시각이 아니다).
   - 등록된 룰의 ID와 제목이 RULES.md와 일치하는지 테스트로 검사한다.
-- 판정 기준값은 `config.py`의 `Settings`(`kompass.yaml`)로 받는다. 정의되지 않은 키는 거부한다. 오타가 조용히 무시되어 기본값으로 판정되는 것을 막는다.
+- 룰은 점검한 공급자의 판정 기준값(AWS: `providers/aws/settings.py`의 `AwsSettings`)만 받는다 (`BaseRule[S]`). 정의되지 않은 키는 거부한다. 오타가 조용히 무시되어 기본값으로 판정되는 것을 막는다.
 
 ## 스냅샷 저장
 
@@ -323,11 +324,13 @@ items:
 
 ## 설정
 
-`config.py`의 `Settings`가 `kompass.yaml`을 읽는다. 키와 기본값은 [MANUAL.md 부록 B](MANUAL.md#b-kompassyaml-전체-키)가 정본이며, 테스트(`tests/test_config.py`)가 `Settings`의 기본값과 대조한다.
+`config.py`의 `load_settings`가 `kompass.yaml`을 읽는다 (ADR-057). 판정 기준값은 공급자 이름 아래(`aws:`)에 두고, 모양은 공급자가 정한다(`Provider.settings_model`, AWS: `AwsSettings`). `llm:`은 공용이다. 키와 기본값은 [MANUAL.md 부록 B](MANUAL.md#b-kompassyaml-전체-키)가 정본이며, 테스트(`tests/test_config.py`)가 기본값과 대조한다.
+
+- 이전 버전의 모양(맨 위의 `iam:`·`ec2:` 등)은 AWS 기준값으로 읽고, 실행할 때 `aws:` 아래로 옮기라고 안내한다. 예전 모양과 `aws:`가 한 파일에 함께 있으면 판정 전에 중단한다.
 
 - 섹션마다 pydantic 모델이고 정의되지 않은 키를 거부한다 (ADR-023). 오타가 조용히 기본값으로 판정되는 것을 막는다.
 - 기본값은 일반적인 권고 수준이다. "기관 정책에 따라"가 설정값으로 표현되는 기준은 여기서 받아 판정한다 (ADR-017).
-- 판정 결과 파일과 보고서에는 판정 기준값(`Settings.judgment_criteria()`)만 남긴다. `llm` 섹션은 판정과 무관하므로 뺀다 (ADR-030).
+- 판정 결과 파일과 보고서에는 점검한 공급자의 판정 기준값만 남긴다 (`Settings.for_provider`). 모양은 형식이 바뀌기 전과 같다(`ec2`·`iam` … 섹션). `llm` 섹션은 판정과 무관하므로 남기지 않는다 (ADR-030).
 - 키는 그 값을 쓰는 룰을 구현할 때 더한다.
 
 ## Interpreter (LLM 해설)

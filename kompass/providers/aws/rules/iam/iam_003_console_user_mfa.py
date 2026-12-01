@@ -6,19 +6,19 @@
 
 from typing import ClassVar
 
-from kompass.config import Settings
 from kompass.core.models import Finding, Severity, Snapshot, Status
 from kompass.core.rules.base import BaseRule
 from kompass.providers.aws.rules.iam import _iam
+from kompass.providers.aws.settings import AwsSettings
 
 
-class Iam003ConsoleUserMfa(BaseRule):
+class Iam003ConsoleUserMfa(BaseRule[AwsSettings]):
     id: ClassVar[str] = "IAM-003"
     service: ClassVar[str] = "iam"
     title: ClassVar[str] = "콘솔 사용자 MFA 미설정"
     severity: ClassVar[Severity] = Severity.HIGH
 
-    def evaluate(self, snapshot: Snapshot, settings: Settings) -> list[Finding]:
+    def evaluate(self, snapshot: Snapshot, settings: AwsSettings) -> list[Finding]:
         rows = _iam.report_rows(snapshot)
         if rows is None:
             return [_iam.missing_section(self, snapshot, "credential_report", "자격증명 보고서")]

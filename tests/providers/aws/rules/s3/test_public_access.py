@@ -1,6 +1,5 @@
 """S3-001 계정 수준 차단, S3-002 버킷 수준 차단, S3-003 정책 공개, S3-006 ACL 공개."""
 
-from kompass.config import Settings
 from kompass.core.models import Finding, Severity, Snapshot, Status
 from kompass.core.rules.base import BaseRule
 from kompass.providers.aws.rules.s3.s3_001_account_public_access_block import (
@@ -11,6 +10,7 @@ from kompass.providers.aws.rules.s3.s3_002_bucket_public_access_block import (
 )
 from kompass.providers.aws.rules.s3.s3_003_public_bucket_policy import S3003PublicBucketPolicy
 from kompass.providers.aws.rules.s3.s3_006_public_bucket_acl import S3006PublicBucketAcl
+from kompass.providers.aws.settings import AwsSettings
 from tests.providers.aws.rules.s3.data import (
     ALL_BLOCKED,
     ALL_USERS,
@@ -32,7 +32,7 @@ S3006 = S3006PublicBucketAcl()
 
 
 def _one(rule: BaseRule, data: Snapshot) -> Finding:
-    [finding] = rule.evaluate(data, Settings())
+    [finding] = rule.evaluate(data, AwsSettings())
     return finding
 
 
@@ -220,10 +220,10 @@ def test_s3006_error_acl_unknown() -> None:
 
 def test_one_finding_per_bucket() -> None:
     data = snapshot({"a": details(), "b": details(public_access_block=None)})
-    findings = S3002.evaluate(data, Settings())
+    findings = S3002.evaluate(data, AwsSettings())
     assert {(f.resource, f.status) for f in findings} == {("a", Status.PASS), ("b", Status.FAIL)}
 
 
 def test_bucket_region_used_and_unknown_region_is_none() -> None:
-    findings = S3002.evaluate(snapshot({"b": details()}, region=None), Settings())
+    findings = S3002.evaluate(snapshot({"b": details()}, region=None), AwsSettings())
     assert findings[0].region is None

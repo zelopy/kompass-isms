@@ -5,7 +5,9 @@
 """
 
 from collections.abc import Callable, Mapping, Sequence
-from typing import Protocol
+from typing import Any, Protocol
+
+from pydantic import BaseModel
 
 from kompass.agent.tooling import Toolset
 from kompass.core.collect import Collector
@@ -29,8 +31,16 @@ class Provider[S](Protocol):
         ...
 
     @property
-    def rules(self) -> Sequence[BaseRule]:
+    def rules(self) -> Sequence[BaseRule[Any]]:
         """룰 목록. 순서가 finding 순서다."""
+        ...
+
+    @property
+    def settings_model(self) -> type[BaseModel]:
+        """`kompass.yaml`의 이 공급자 섹션 모델 (AWS: `aws:` → `AwsSettings`).
+
+        룰이 받는 판정 기준값이다.
+        """
         ...
 
     def profile(self) -> ProviderProfile:

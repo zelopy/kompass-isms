@@ -192,7 +192,7 @@
     - [x] 가드 계약 테스트: 등록된 공급자마다 사례 필수 (`tests/providers/test_guard_contract.py`)
     - [x] 마스킹: `IdentifierScheme`, AWS 식별자 체계(`providers/aws/identifiers.py`), `ProviderProfile`(룰 제목·식별자 체계)을 공용 코드의 필수 인자로. 출력 비교 78개 파일 차이 없음(마스킹된 LLM 전송 내용 포함)
     - GUID 공용 패턴은 지금 AWS 출력을 바꿀 수 있어 넣지 않음. 필요한 공급자(Azure)의 식별자 체계에서 정함
-  - [ ] 기준값 `aws:` 아래로 이동, 예전 모양 읽기·안내, 섞이면 중단
+  - [x] 기준값 `aws:` 아래로 이동, 예전 모양 읽기·안내, 섞이면 중단 (2026-12-01). AWS 기준값은 `providers/aws/settings.py`, 룰은 `BaseRule[AwsSettings]`. 판정 결과의 기준값 모양은 그대로. MANUAL 부록 B·RULES.md·COVERAGE.md 키에 `aws.` 접두어
   - [ ] ARCHITECTURE.md·RULES.md·MANUAL.md 갱신 (CLI 명령 예시 포함)
 - [ ] Azure 지원 (공급자 ADR 먼저: 의존성, 가드 방식, 1차 범위)
   - [ ] 문구·`Remediation.commands` 일반화 (Azure 해설이 필요할 때, 평가셋 재실행)

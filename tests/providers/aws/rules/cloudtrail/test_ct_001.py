@@ -8,15 +8,15 @@
 from datetime import UTC, datetime
 from typing import Any
 
-from kompass.config import CloudTrailSettings, Settings
 from kompass.core.models import CollectError, Severity, Snapshot, Status
 from kompass.providers.aws.rules.cloudtrail.ct_001_multi_region_trail import Ct001MultiRegionTrail
+from kompass.providers.aws.settings import AwsSettings, CloudTrailSettings
 
 T0 = datetime(2026, 10, 13, 12, 0, tzinfo=UTC)
 ACCOUNT = "123456789012"
 RULE = Ct001MultiRegionTrail()
-DEFAULT = Settings()
-WRITE_ONLY_OK = Settings(cloudtrail=CloudTrailSettings(require_read_events=False))
+DEFAULT = AwsSettings()
+WRITE_ONLY_OK = AwsSettings(cloudtrail=CloudTrailSettings(require_read_events=False))
 
 
 def _arn(name: str, region: str = "ap-northeast-2") -> str:
@@ -83,7 +83,7 @@ def _snapshot(
     )
 
 
-def _one(snapshot: Snapshot, settings: Settings = DEFAULT) -> Any:
+def _one(snapshot: Snapshot, settings: AwsSettings = DEFAULT) -> Any:
     [finding] = RULE.evaluate(snapshot, settings)
     return finding
 

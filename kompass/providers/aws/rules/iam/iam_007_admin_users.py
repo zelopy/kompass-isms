@@ -10,10 +10,10 @@
 
 from typing import Any, ClassVar
 
-from kompass.config import Settings
 from kompass.core.models import Finding, Severity, Snapshot, Status
 from kompass.core.rules.base import BaseRule
 from kompass.providers.aws.rules.iam import _iam
+from kompass.providers.aws.settings import AwsSettings
 
 _ADMIN_POLICY_SUFFIX = ":iam::aws:policy/AdministratorAccess"
 ADMIN, AMBIGUOUS = "admin", "ambiguous"
@@ -67,13 +67,13 @@ def _sources(
     return found
 
 
-class Iam007AdminUsers(BaseRule):
+class Iam007AdminUsers(BaseRule[AwsSettings]):
     id: ClassVar[str] = "IAM-007"
     service: ClassVar[str] = "iam"
     title: ClassVar[str] = "관리자 권한 사용자 현황"
     severity: ClassVar[Severity] = Severity.HIGH
 
-    def evaluate(self, snapshot: Snapshot, settings: Settings) -> list[Finding]:
+    def evaluate(self, snapshot: Snapshot, settings: AwsSettings) -> list[Finding]:
         details = snapshot.data.get("authorization_details")
         if details is None:
             return [_iam.missing_section(self, snapshot, "authorization_details", "IAM 권한 정보")]

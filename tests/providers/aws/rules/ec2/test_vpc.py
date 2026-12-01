@@ -2,10 +2,10 @@
 
 from typing import Any
 
-from kompass.config import Settings
 from kompass.core.models import Severity, Status
 from kompass.providers.aws.rules.ec2.vpc_001_subnet_separation import Vpc001SubnetSeparation
 from kompass.providers.aws.rules.ec2.vpc_002_public_ip_interface import Vpc002PublicIpInterface
+from kompass.providers.aws.settings import AwsSettings
 from tests.providers.aws.rules.ec2.data import (
     REGION,
     collect_error,
@@ -47,7 +47,7 @@ MIXED_TABLES = [
 
 
 def _vpc001(network: dict[str, Any]) -> Any:
-    [finding] = VPC001.evaluate(snapshot({REGION: network}), Settings())
+    [finding] = VPC001.evaluate(snapshot({REGION: network}), AwsSettings())
     return finding
 
 
@@ -105,13 +105,13 @@ def test_vpc001_not_applicable_without_interfaces() -> None:
 def test_vpc001_error_when_route_tables_missing() -> None:
     network = _network(route_tables=[], interfaces=[eni("eni-1")], missing=("route_tables",))
     data = snapshot({REGION: network}, errors=(collect_error("ec2:DescribeRouteTables"),))
-    [finding] = VPC001.evaluate(data, Settings())
+    [finding] = VPC001.evaluate(data, AwsSettings())
     assert finding.status == Status.ERROR
     assert finding.resource == "account"
 
 
 def test_vpc001_not_applicable_without_vpcs() -> None:
-    [finding] = VPC001.evaluate(snapshot({REGION: region()}), Settings())
+    [finding] = VPC001.evaluate(snapshot({REGION: region()}), AwsSettings())
     assert finding.status == Status.NOT_APPLICABLE
 
 
@@ -120,7 +120,7 @@ def test_vpc001_not_applicable_without_vpcs() -> None:
 
 def _vpc002(*interfaces: dict[str, Any], missing: tuple[str, ...] = ()) -> list[Any]:
     network = _network(route_tables=MIXED_TABLES, interfaces=list(interfaces), missing=missing)
-    return VPC002.evaluate(snapshot({REGION: network}), Settings())
+    return VPC002.evaluate(snapshot({REGION: network}), AwsSettings())
 
 
 def test_vpc002_review_public_interface() -> None:
@@ -172,5 +172,5 @@ def test_vpc002_subnet_public_unknown_when_tables_missing() -> None:
 def test_vpc002_error_when_interfaces_missing() -> None:
     network = _network(route_tables=MIXED_TABLES, interfaces=[], missing=("network_interfaces",))
     data = snapshot({REGION: network}, errors=(collect_error("ec2:DescribeNetworkInterfaces"),))
-    [finding] = VPC002.evaluate(data, Settings())
+    [finding] = VPC002.evaluate(data, AwsSettings())
     assert finding.status == Status.ERROR

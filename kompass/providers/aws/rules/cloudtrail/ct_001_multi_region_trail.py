@@ -16,9 +16,9 @@ PASS로 보고 제외 목록을 evidence에 남긴다 (사용자 결정, 2026-10
 from dataclasses import dataclass, field
 from typing import Any, ClassVar
 
-from kompass.config import Settings
 from kompass.core.models import CollectError, Finding, Severity, Snapshot, Status
 from kompass.core.rules.base import ACCOUNT_RESOURCE, BaseRule, errors_evidence, errors_for
+from kompass.providers.aws.settings import AwsSettings
 
 # 고급 선택기에서 "전체 관리 이벤트"를 좁히지 않는 필드. 그 외 조건이 있으면 일부 이벤트만 기록한다
 _ADVANCED_NEUTRAL_FIELDS = frozenset({"eventCategory", "readOnly"})
@@ -31,13 +31,13 @@ class _Coverage:
     excluded: list[str] = field(default_factory=list)
 
 
-class Ct001MultiRegionTrail(BaseRule):
+class Ct001MultiRegionTrail(BaseRule[AwsSettings]):
     id: ClassVar[str] = "CT-001"
     service: ClassVar[str] = "cloudtrail"
     title: ClassVar[str] = "멀티 리전 관리 이벤트 추적 미설정"
     severity: ClassVar[Severity] = Severity.HIGH
 
-    def evaluate(self, snapshot: Snapshot, settings: Settings) -> list[Finding]:
+    def evaluate(self, snapshot: Snapshot, settings: AwsSettings) -> list[Finding]:
         data = snapshot.data
         if "trails" not in data:
             return [

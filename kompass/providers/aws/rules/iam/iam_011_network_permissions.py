@@ -6,9 +6,9 @@ REVIEW. 권한의 적절성은 사람이 판단한다. 정적 분석 규칙은 `
 
 from typing import ClassVar
 
-from kompass.config import Settings
 from kompass.core.models import Severity
 from kompass.providers.aws.rules.iam._permissions import PermissionHolderRule
+from kompass.providers.aws.settings import AwsSettings
 
 
 class Iam011NetworkPermissions(PermissionHolderRule):
@@ -17,5 +17,5 @@ class Iam011NetworkPermissions(PermissionHolderRule):
     severity: ClassVar[Severity] = Severity.MEDIUM
     _what = "네트워크 리소스 변경"
 
-    def _actions(self, settings: Settings) -> tuple[str, ...]:
+    def _actions(self, settings: AwsSettings) -> tuple[str, ...]:
         return settings.iam.network_actions

@@ -8,10 +8,10 @@ FAIL. 한 번도 쓰지 않았으면 비밀번호는 설정일, 액세스 키는
 from datetime import datetime
 from typing import Any, ClassVar
 
-from kompass.config import Settings
 from kompass.core.models import Finding, Severity, Snapshot, Status
 from kompass.core.rules.base import BaseRule, parse_aws_datetime
 from kompass.providers.aws.rules.iam import _iam
+from kompass.providers.aws.settings import AwsSettings
 
 
 def _credentials(row: dict[str, str]) -> list[tuple[str, str | None]]:
@@ -28,13 +28,13 @@ def _credentials(row: dict[str, str]) -> list[tuple[str, str | None]]:
     return items
 
 
-class Iam005UnusedCredentials(BaseRule):
+class Iam005UnusedCredentials(BaseRule[AwsSettings]):
     id: ClassVar[str] = "IAM-005"
     service: ClassVar[str] = "iam"
     title: ClassVar[str] = "장기 미사용 자격증명"
     severity: ClassVar[Severity] = Severity.MEDIUM
 
-    def evaluate(self, snapshot: Snapshot, settings: Settings) -> list[Finding]:
+    def evaluate(self, snapshot: Snapshot, settings: AwsSettings) -> list[Finding]:
         rows = _iam.report_rows(snapshot)
         if rows is None:
             return [_iam.missing_section(self, snapshot, "credential_report", "자격증명 보고서")]

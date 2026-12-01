@@ -6,19 +6,19 @@ IAM 사용자의 활성 액세스 키별로 마지막 교체일이 기준 일수
 
 from typing import ClassVar
 
-from kompass.config import Settings
 from kompass.core.models import Finding, Severity, Snapshot, Status
 from kompass.core.rules.base import BaseRule, parse_aws_datetime
 from kompass.providers.aws.rules.iam import _iam
+from kompass.providers.aws.settings import AwsSettings
 
 
-class Iam006AccessKeyRotation(BaseRule):
+class Iam006AccessKeyRotation(BaseRule[AwsSettings]):
     id: ClassVar[str] = "IAM-006"
     service: ClassVar[str] = "iam"
     title: ClassVar[str] = "액세스 키 교체 주기 초과"
     severity: ClassVar[Severity] = Severity.MEDIUM
 
-    def evaluate(self, snapshot: Snapshot, settings: Settings) -> list[Finding]:
+    def evaluate(self, snapshot: Snapshot, settings: AwsSettings) -> list[Finding]:
         rows = _iam.report_rows(snapshot)
         if rows is None:
             return [_iam.missing_section(self, snapshot, "credential_report", "자격증명 보고서")]

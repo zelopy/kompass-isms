@@ -4,9 +4,9 @@ from typing import Any
 
 import pytest
 
-from kompass.config import Settings
 from kompass.core.models import Finding, Status
 from kompass.providers.aws.rules.rds.rds_005_ssl_enforcement import Rds005SslEnforcement
+from kompass.providers.aws.settings import AwsSettings
 from tests.providers.aws.rules.rds.data import (
     CLUSTER_GROUP,
     FORCE_SSL,
@@ -25,7 +25,7 @@ RDS005 = Rds005SslEnforcement()
 
 
 def _run(data: dict[str, Any], **kwargs: Any) -> list[Finding]:
-    return RDS005.evaluate(snapshot({REGION: data}, **kwargs), Settings())
+    return RDS005.evaluate(snapshot({REGION: data}, **kwargs), AwsSettings())
 
 
 def _one(data: dict[str, Any], **kwargs: Any) -> Finding:

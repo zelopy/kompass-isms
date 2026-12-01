@@ -5,7 +5,6 @@ from typing import ClassVar
 
 import pytest
 
-from kompass.config import Settings
 from kompass.core.models import Finding, Severity, Snapshot, Status
 from kompass.core.rules.base import ACCOUNT_RESOURCE, BaseRule
 from kompass.core.rules.engine import evaluate
@@ -19,13 +18,13 @@ def _snapshot(service: str) -> Snapshot:
     )
 
 
-class _PassRule(BaseRule):
+class _PassRule(BaseRule[object]):
     id: ClassVar[str] = "TST-001"
     service: ClassVar[str] = "test"
     title: ClassVar[str] = "테스트 룰"
     severity: ClassVar[Severity] = Severity.LOW
 
-    def evaluate(self, snapshot: Snapshot, settings: Settings) -> list[Finding]:
+    def evaluate(self, snapshot: Snapshot, settings: object) -> list[Finding]:
         return [
             self.finding(
                 snapshot,
@@ -41,14 +40,14 @@ class _PassRule(BaseRule):
 class _SilentRule(_PassRule):
     id: ClassVar[str] = "TST-002"
 
-    def evaluate(self, snapshot: Snapshot, settings: Settings) -> list[Finding]:
+    def evaluate(self, snapshot: Snapshot, settings: object) -> list[Finding]:
         return []
 
 
 class _WrongIdRule(_PassRule):
     id: ClassVar[str] = "TST-003"
 
-    def evaluate(self, snapshot: Snapshot, settings: Settings) -> list[Finding]:
+    def evaluate(self, snapshot: Snapshot, settings: object) -> list[Finding]:
         [finding] = super().evaluate(snapshot, settings)
         return [Finding.model_validate({**finding.model_dump(), "rule_id": "TST-999"})]
 
@@ -56,7 +55,7 @@ class _WrongIdRule(_PassRule):
 class _DuplicateKeyRule(_PassRule):
     id: ClassVar[str] = "TST-004"
 
-    def evaluate(self, snapshot: Snapshot, settings: Settings) -> list[Finding]:
+    def evaluate(self, snapshot: Snapshot, settings: object) -> list[Finding]:
         return super().evaluate(snapshot, settings) * 2
 
 
@@ -64,7 +63,7 @@ class _DuplicateKeyRule(_PassRule):
 
 
 def test_finding_uses_rule_metadata_and_snapshot_time() -> None:
-    result = evaluate({"test": _snapshot("test")}, Settings(), rules=(_PassRule(),))
+    result = evaluate({"test": _snapshot("test")}, object(), rules=(_PassRule(),))
     [finding] = result.findings
     assert finding.rule_id == "TST-001"
     assert finding.severity == Severity.LOW
@@ -74,7 +73,7 @@ def test_finding_uses_rule_metadata_and_snapshot_time() -> None:
 
 def test_rule_without_snapshot_is_skipped_not_passed() -> None:
     # 수집하지 않은 서비스의 룰은 PASS가 아니라 "건너뜀"이다
-    result = evaluate({}, Settings(), rules=(_PassRule(),))
+    result = evaluate({}, object(), rules=(_PassRule(),))
     assert result.findings == ()
     assert result.skipped == ("TST-001",)
 
@@ -82,16 +81,16 @@ def test_rule_without_snapshot_is_skipped_not_passed() -> None:
 def test_rule_must_emit_at_least_one_finding() -> None:
     # finding이 없으면 항목 집계에서 "점검하지 않음"과 구분할 수 없다
     with pytest.raises(RuntimeError, match="TST-002"):
-        evaluate({"test": _snapshot("test")}, Settings(), rules=(_SilentRule(),))
+        evaluate({"test": _snapshot("test")}, object(), rules=(_SilentRule(),))
 
 
 def test_rule_must_emit_its_own_id() -> None:
     with pytest.raises(RuntimeError, match="TST-003"):
-        evaluate({"test": _snapshot("test")}, Settings(), rules=(_WrongIdRule(),))
+        evaluate({"test": _snapshot("test")}, object(), rules=(_WrongIdRule(),))
 
 
 def test_finding_key_identifies_rule_region_resource() -> None:
-    [finding] = evaluate({"test": _snapshot("test")}, Settings(), rules=(_PassRule(),)).findings
+    [finding] = evaluate({"test": _snapshot("test")}, object(), rules=(_PassRule(),)).findings
     assert finding.key == "TST-001:-:account"  # 전역 리소스는 리전 자리에 "-"
     regional = Finding.model_validate(
         {**finding.model_dump(), "region": "ap-northeast-2", "resource": "sg-1"}
@@ -103,9 +102,9 @@ def test_finding_key_identifies_rule_region_resource() -> None:
 def test_duplicate_finding_keys_rejected() -> None:
     # 해설을 finding에 다시 붙이는 기준이므로 점검 안에서 유일해야 한다
     with pytest.raises(RuntimeError, match="TST-004:-:account"):
-        evaluate({"test": _snapshot("test")}, Settings(), rules=(_DuplicateKeyRule(),))
+        evaluate({"test": _snapshot("test")}, object(), rules=(_DuplicateKeyRule(),))
 
 
 def test_duplicate_rule_ids_rejected() -> None:
     with pytest.raises(ValueError, match="TST-001"):
-        evaluate({}, Settings(), rules=(_PassRule(), _PassRule()))
+        evaluate({}, object(), rules=(_PassRule(), _PassRule()))

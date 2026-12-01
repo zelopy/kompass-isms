@@ -2,9 +2,9 @@
 
 from typing import Any, ClassVar
 
-from kompass.config import Settings
 from kompass.core.models import Severity, Status
 from kompass.providers.aws.rules.rds._rds import RdsRule, Target
+from kompass.providers.aws.settings import AwsSettings
 
 
 class Rds002PublicAccess(RdsRule):
@@ -13,7 +13,7 @@ class Rds002PublicAccess(RdsRule):
     severity: ClassVar[Severity] = Severity.HIGH
     cluster_level = False  # 퍼블릭 접근은 인스턴스 설정이다
 
-    def _assess(self, target: Target, settings: Settings) -> tuple[Status, str, dict[str, Any]]:
+    def _assess(self, target: Target, settings: AwsSettings) -> tuple[Status, str, dict[str, Any]]:
         item = target.item
         public = item.get("PubliclyAccessible")
         evidence = {

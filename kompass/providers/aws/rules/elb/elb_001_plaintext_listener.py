@@ -8,7 +8,6 @@ HTTP 리스너는 리디렉션 기능이 없어 취약이다. TCP·UDP 리스너
 
 from typing import Any, ClassVar
 
-from kompass.config import Settings
 from kompass.core.models import Severity, Snapshot, Status
 from kompass.core.rules.base import errors_evidence, errors_for
 from kompass.providers.aws.rules.elb._elb import (
@@ -19,6 +18,7 @@ from kompass.providers.aws.rules.elb._elb import (
     labels,
     worst,
 )
+from kompass.providers.aws.settings import AwsSettings
 
 ENCRYPTED = frozenset({"HTTPS", "TLS", "SSL"})
 _HTTP = "HTTP"
@@ -57,7 +57,7 @@ class Elb001PlaintextListener(ElbRule):
         listeners: list[Listener],
         data: dict[str, Any],
         snapshot: Snapshot,
-        settings: Settings,
+        settings: AwsSettings,
     ) -> tuple[Status, str, dict[str, Any]]:
         results = [self._listener(target, x, snapshot) for x in listeners]
         evidence = {"listeners": [{**r.evidence, "status": r.status.value} for r in results]}

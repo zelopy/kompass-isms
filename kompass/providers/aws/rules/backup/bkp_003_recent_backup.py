@@ -6,7 +6,6 @@ AWS Backup으로 백업된 리소스마다 마지막 백업이 `backup.max_backu
 
 from typing import Any, ClassVar
 
-from kompass.config import Settings
 from kompass.core.models import Finding, Severity, Snapshot, Status
 from kompass.core.rules.base import parse_aws_datetime
 from kompass.providers.aws.rules.backup._backup import (
@@ -18,6 +17,7 @@ from kompass.providers.aws.rules.backup._backup import (
     plan_selections,
     region_errors,
 )
+from kompass.providers.aws.settings import AwsSettings
 
 
 class Bkp003RecentBackup(BackupRule):
@@ -25,7 +25,7 @@ class Bkp003RecentBackup(BackupRule):
     title: ClassVar[str] = "AWS Backup 최근 백업 없음"
     severity: ClassVar[Severity] = Severity.MEDIUM
 
-    def evaluate(self, snapshot: Snapshot, settings: Settings) -> list[Finding]:
+    def evaluate(self, snapshot: Snapshot, settings: AwsSettings) -> list[Finding]:
         findings: list[Finding] = []
         for region, data in snapshot.data.get("regions", {}).items():
             resources = data.get("protected_resources")
@@ -82,7 +82,7 @@ class Bkp003RecentBackup(BackupRule):
         )
 
     def _judge(
-        self, snapshot: Snapshot, settings: Settings, region: str, resource: dict[str, Any]
+        self, snapshot: Snapshot, settings: AwsSettings, region: str, resource: dict[str, Any]
     ) -> Finding:
         arn = resource["ResourceArn"]
         limit = settings.backup.max_backup_age_days

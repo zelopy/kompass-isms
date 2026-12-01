@@ -9,10 +9,10 @@
 from dataclasses import dataclass
 from typing import Any, ClassVar
 
-from kompass.config import Settings
 from kompass.core.models import Finding, Severity, Snapshot, Status
 from kompass.core.rules.base import errors_evidence, errors_for
 from kompass.providers.aws.rules.rds._rds import RdsRule, _relational
+from kompass.providers.aws.settings import AwsSettings
 
 PUBLIC = "all"
 RESTORE = "restore"
@@ -67,7 +67,7 @@ class Rds006PublicSnapshot(RdsRule):
     title: ClassVar[str] = "데이터베이스 스냅샷 공개"
     severity: ClassVar[Severity] = Severity.HIGH
 
-    def evaluate(self, snapshot: Snapshot, settings: Settings) -> list[Finding]:
+    def evaluate(self, snapshot: Snapshot, settings: AwsSettings) -> list[Finding]:
         findings: list[Finding] = []
         for region, data in snapshot.data.get("regions", {}).items():
             missing = [kind for kind in KINDS if kind.list_key not in data]

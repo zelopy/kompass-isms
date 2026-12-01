@@ -7,10 +7,10 @@
 
 from typing import Any, ClassVar
 
-from kompass.config import Settings
 from kompass.core.models import Finding, Severity, Snapshot, Status
 from kompass.core.rules.base import ACCOUNT_RESOURCE, BaseRule
 from kompass.providers.aws.rules.ec2 import _network as net
+from kompass.providers.aws.settings import AwsSettings
 
 _EXCLUDED_TYPES = frozenset({"nat_gateway", "network_load_balancer", "gateway_load_balancer"})
 _ELB_REQUESTER = "amazon-elb"
@@ -23,13 +23,13 @@ def _excluded(interface: dict[str, Any]) -> bool:
     )
 
 
-class Vpc002PublicIpInterface(BaseRule):
+class Vpc002PublicIpInterface(BaseRule[AwsSettings]):
     id: ClassVar[str] = "VPC-002"
     service: ClassVar[str] = "ec2"
     title: ClassVar[str] = "공인 IP가 할당된 네트워크 인터페이스"
     severity: ClassVar[Severity] = Severity.MEDIUM
 
-    def evaluate(self, snapshot: Snapshot, settings: Settings) -> list[Finding]:
+    def evaluate(self, snapshot: Snapshot, settings: AwsSettings) -> list[Finding]:
         findings: list[Finding] = []
         for region, data in net.regions(snapshot):
             interfaces = data.get("network_interfaces")

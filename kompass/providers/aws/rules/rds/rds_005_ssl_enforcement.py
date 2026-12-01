@@ -7,10 +7,10 @@ DB 파라미터 그룹을 본다. 값이 없는 파라미터는 엔진 기본값
 
 from typing import Any, ClassVar
 
-from kompass.config import Settings
 from kompass.core.models import Severity, Snapshot, Status
 from kompass.core.rules.base import errors_evidence, errors_for
 from kompass.providers.aws.rules.rds._rds import RdsRule, Target
+from kompass.providers.aws.settings import AwsSettings
 
 FORCE_SSL = "rds.force_ssl"
 SECURE_TRANSPORT = "require_secure_transport"
@@ -40,7 +40,7 @@ class Rds005SslEnforcement(RdsRule):
     severity: ClassVar[Severity] = Severity.MEDIUM
 
     def _assess_in_region(
-        self, target: Target, data: dict[str, Any], snapshot: Snapshot, settings: Settings
+        self, target: Target, data: dict[str, Any], snapshot: Snapshot, settings: AwsSettings
     ) -> tuple[Status, str, dict[str, Any]]:
         engine = str(target.item.get("Engine") or "")
         name = ssl_parameter(engine)

@@ -6,6 +6,9 @@
 
 from typing import Any
 
+from pydantic import BaseModel
+
+from kompass.config import Settings, load_settings
 from kompass.providers.aws.provider import AwsProvider
 from kompass.providers.base import Provider
 
@@ -28,6 +31,16 @@ def provider_for(name: str) -> Provider[Any]:
     if provider is None:
         raise UnknownProviderError(f"이 버전이 지원하지 않는 공급자의 점검입니다: {name}")
     return provider
+
+
+def settings_models() -> dict[str, type[BaseModel]]:
+    """공급자 이름 → `kompass.yaml`의 그 공급자 섹션 모델."""
+    return {name: provider.settings_model for name, provider in PROVIDERS.items()}
+
+
+def default_settings() -> Settings:
+    """설정 파일이 없을 때의 기준값 (모든 공급자의 기본값)."""
+    return load_settings(None, settings_models())
 
 
 def rule_titles() -> dict[str, str]:

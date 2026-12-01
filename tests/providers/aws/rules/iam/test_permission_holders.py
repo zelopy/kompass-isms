@@ -5,11 +5,11 @@ from typing import Any
 
 import pytest
 
-from kompass.config import IamSettings, Settings
 from kompass.core.models import CollectError, Finding, Snapshot, Status
 from kompass.providers.aws.rules.iam._permissions import action_matches, granted_actions
 from kompass.providers.aws.rules.iam.iam_010_instance_permissions import Iam010InstancePermissions
 from kompass.providers.aws.rules.iam.iam_011_network_permissions import Iam011NetworkPermissions
+from kompass.providers.aws.settings import AwsSettings, IamSettings
 
 ACCOUNT = "123456789012"
 IAM010 = Iam010InstancePermissions()
@@ -73,7 +73,7 @@ def group(name: str, *, policies: tuple[dict[str, Any], ...] = ()) -> dict[str, 
 
 
 def _run(
-    rule: Any, details: dict[str, Any] | None, settings: Settings | None = None
+    rule: Any, details: dict[str, Any] | None, settings: AwsSettings | None = None
 ) -> list[Finding]:
     data: dict[str, Any] = {}
     errors: tuple[CollectError, ...] = ()
@@ -102,7 +102,7 @@ def _run(
         data=data,
         errors=errors,
     )
-    findings: list[Finding] = rule.evaluate(snapshot, settings or Settings())
+    findings: list[Finding] = rule.evaluate(snapshot, settings or AwsSettings())
     return findings
 
 
@@ -204,7 +204,7 @@ def test_iam010_error_when_details_missing() -> None:
 
 
 def test_iam010_actions_from_settings() -> None:
-    settings = Settings(iam=IamSettings(instance_actions=("lambda:CreateFunction",)))
+    settings = AwsSettings(iam=IamSettings(instance_actions=("lambda:CreateFunction",)))
     policy = managed("Lambda", doc(allow("lambda:*")))
     details = {"users": [user("dev", policies=(policy,))], "policies": [policy]}
     [finding] = _run(IAM010, details, settings)

@@ -111,14 +111,16 @@ def evaluate_scan(
         raise ValueError(
             f"점검의 공급자({manifest.provider})와 판정할 공급자({provider.name})가 다릅니다"
         )
-    result = evaluate(snapshots, settings, provider.rules)
+    # 룰은 점검한 공급자의 기준값만 받는다. 판정 결과에 남기는 기준값도 이것이다 (ADR-057)
+    criteria = settings.for_provider(provider.name)
+    result = evaluate(snapshots, criteria, provider.rules)
     report = EvaluationReport(
         scan_id=manifest.scan_id,
         provider=manifest.provider,
         scope_id=manifest.scope_id,
         kompass_version=version("kompass-isms"),
         evaluated_at=datetime.now(UTC),
-        settings=settings.judgment_criteria(),
+        settings=criteria.model_dump(mode="json"),
         skipped_rules=result.skipped,
         findings=result.findings,
     )

@@ -6,8 +6,8 @@
 
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
+from typing import Any
 
-from kompass.config import Settings
 from kompass.core.models import Finding, Snapshot
 from kompass.core.rules.base import BaseRule
 
@@ -19,10 +19,10 @@ class Evaluation:
     skipped: tuple[str, ...]
 
 
-def evaluate(
+def evaluate[S](
     snapshots: Mapping[str, Snapshot],
-    settings: Settings,
-    rules: Sequence[BaseRule],
+    settings: S,
+    rules: Sequence[BaseRule[S]],
 ) -> Evaluation:
     """룰을 실행한다. 룰 코드의 예외는 잡지 않는다 (버그를 ERROR로 숨기지 않는다)."""
     _require_unique_ids(rules)
@@ -44,7 +44,7 @@ def evaluate(
     return Evaluation(findings=tuple(findings), skipped=tuple(skipped))
 
 
-def _require_unique_ids(rules: Sequence[BaseRule]) -> None:
+def _require_unique_ids(rules: Sequence[BaseRule[Any]]) -> None:
     seen: set[str] = set()
     for rule in rules:
         if rule.id in seen:

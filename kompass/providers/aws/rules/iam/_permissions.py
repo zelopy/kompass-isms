@@ -15,10 +15,10 @@ from dataclasses import dataclass, field
 from functools import cache
 from typing import Any
 
-from kompass.config import Settings
 from kompass.core.models import Finding, Snapshot, Status
 from kompass.core.rules.base import BaseRule
 from kompass.providers.aws.rules.iam import _iam
+from kompass.providers.aws.settings import AwsSettings
 
 SERVICE_ROLE_PATH = "/aws-service-role/"
 
@@ -158,16 +158,16 @@ def _principals(
         yield "role", role, holding
 
 
-class PermissionHolderRule(BaseRule):
+class PermissionHolderRule(BaseRule[AwsSettings]):
     """하위 룰은 대상 작업 목록과 메시지만 정한다."""
 
     service = "iam"
     _what: str  # "인스턴스 생성·접근" 등
 
-    def _actions(self, settings: Settings) -> tuple[str, ...]:
+    def _actions(self, settings: AwsSettings) -> tuple[str, ...]:
         raise NotImplementedError
 
-    def evaluate(self, snapshot: Snapshot, settings: Settings) -> list[Finding]:
+    def evaluate(self, snapshot: Snapshot, settings: AwsSettings) -> list[Finding]:
         details = snapshot.data.get("authorization_details")
         if details is None:
             return [_iam.missing_section(self, snapshot, "authorization_details", "IAM 권한 정보")]

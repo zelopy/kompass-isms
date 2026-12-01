@@ -53,8 +53,9 @@ from kompass.providers.aws.rules.s3.s3_004_default_encryption import S3004Defaul
 from kompass.providers.aws.rules.s3.s3_005_access_logging import S3005AccessLogging
 from kompass.providers.aws.rules.s3.s3_006_public_bucket_acl import S3006PublicBucketAcl
 from kompass.providers.aws.rules.s3.s3_007_secure_transport import S3007SecureTransport
+from kompass.providers.aws.settings import AwsSettings
 
-RULES: tuple[BaseRule, ...] = (
+RULES: tuple[BaseRule[AwsSettings], ...] = (
     Ct001MultiRegionTrail(),
     Ct002LogBucketRetention(),
     Sg001AdminPortOpen(),

@@ -5,6 +5,7 @@ from typing import Any
 
 from kompass.core.models import Finding, Snapshot, Status
 from kompass.core.rules.base import ACCOUNT_RESOURCE, BaseRule, errors_evidence
+from kompass.providers.aws.settings import AwsSettings
 
 OPERATIONS = {
     "detectors": ("guardduty:ListDetectors", "guardduty:GetDetector"),
@@ -48,7 +49,7 @@ def region_errors(snapshot: Snapshot, region: str, kinds: tuple[str, ...]) -> li
     )
 
 
-class GuardDutyRule(BaseRule):
+class GuardDutyRule(BaseRule[AwsSettings]):
     service = "guardduty"
 
     def region_finding(

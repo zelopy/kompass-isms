@@ -4,13 +4,13 @@ from typing import Any
 
 import pytest
 
-from kompass.config import IamSettings, PasswordPolicySettings, Settings
 from kompass.core.models import Finding, Severity, Status
 from kompass.core.rules.base import BaseRule
 from kompass.providers.aws.rules.iam.iam_003_console_user_mfa import Iam003ConsoleUserMfa
 from kompass.providers.aws.rules.iam.iam_004_password_policy import Iam004PasswordPolicy
 from kompass.providers.aws.rules.iam.iam_005_unused_credentials import Iam005UnusedCredentials
 from kompass.providers.aws.rules.iam.iam_006_access_key_rotation import Iam006AccessKeyRotation
+from kompass.providers.aws.settings import AwsSettings, IamSettings, PasswordPolicySettings
 from tests.providers.aws.rules.iam.data import (
     collect_error,
     days_ago,
@@ -27,11 +27,11 @@ IAM005 = Iam005UnusedCredentials()
 IAM006 = Iam006AccessKeyRotation()
 
 
-def _all(rule: BaseRule, settings: Settings | None = None, **kwargs: Any) -> list[Finding]:
-    return rule.evaluate(snapshot(**kwargs), settings or Settings())
+def _all(rule: BaseRule, settings: AwsSettings | None = None, **kwargs: Any) -> list[Finding]:
+    return rule.evaluate(snapshot(**kwargs), settings or AwsSettings())
 
 
-def _one(rule: BaseRule, settings: Settings | None = None, **kwargs: Any) -> Finding:
+def _one(rule: BaseRule, settings: AwsSettings | None = None, **kwargs: Any) -> Finding:
     [finding] = _all(rule, settings, **kwargs)
     return finding
 
@@ -105,7 +105,7 @@ def test_iam004_evidence_notes_login_attempt_limit_out_of_scope() -> None:
 
 
 def test_iam004_lengths_from_settings() -> None:
-    strict = Settings(
+    strict = AwsSettings(
         iam=IamSettings(password_policy=PasswordPolicySettings(min_length_three_types=12))
     )
     assert _one(IAM004, strict, password_policy=_policy(10, False, True, True, True)).status == (
@@ -174,7 +174,7 @@ def test_iam005_not_applicable_without_active_credentials() -> None:
 
 
 def test_iam005_days_from_settings() -> None:
-    settings = Settings(iam=IamSettings(unused_credential_days=30))
+    settings = AwsSettings(iam=IamSettings(unused_credential_days=30))
     row = report_row("alice", password=True, password_last_used=days_ago(45))
     assert _one(IAM005, settings, rows=[row]).status == Status.FAIL
 
@@ -226,7 +226,7 @@ def test_iam006_error() -> None:
 def test_user_missing_from_credential_report_is_error(rule_cls: Any) -> None:
     # 보고서는 4시간 안에 만든 것이 재사용되므로 그 뒤에 만든 사용자는 보고서에 없다
     data = snapshot(rows=[root_row()], users=[iam_user("new-user")])
-    findings = rule_cls().evaluate(data, Settings())
+    findings = rule_cls().evaluate(data, AwsSettings())
     [finding] = findings
     assert finding.status == Status.ERROR and finding.resource == user_arn("new-user")
     assert "자격증명 보고서 생성 이후" in finding.message
@@ -237,5 +237,5 @@ def test_reported_users_are_not_flagged_as_missing() -> None:
         rows=[root_row(), report_row("dev", password=True, mfa=True)],
         users=[iam_user("dev")],
     )
-    [finding] = Iam003ConsoleUserMfa().evaluate(data, Settings())
+    [finding] = Iam003ConsoleUserMfa().evaluate(data, AwsSettings())
     assert finding.status == Status.PASS

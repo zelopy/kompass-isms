@@ -6,22 +6,22 @@ VPC별로 네트워크 인터페이스가 모두 활성 흐름 로그로 기록�
 
 from typing import Any, ClassVar
 
-from kompass.config import Settings
 from kompass.core.models import Finding, Severity, Snapshot, Status
 from kompass.core.rules.base import ACCOUNT_RESOURCE, BaseRule
 from kompass.providers.aws.rules.ec2 import _network as net
+from kompass.providers.aws.settings import AwsSettings
 
 _REQUIRED = ("vpcs", "network_interfaces", "flow_logs")
 _ACTIVE = "ACTIVE"
 
 
-class Vpc003FlowLogs(BaseRule):
+class Vpc003FlowLogs(BaseRule[AwsSettings]):
     id: ClassVar[str] = "VPC-003"
     service: ClassVar[str] = "ec2"
     title: ClassVar[str] = "VPC 흐름 로그 미설정"
     severity: ClassVar[Severity] = Severity.MEDIUM
 
-    def evaluate(self, snapshot: Snapshot, settings: Settings) -> list[Finding]:
+    def evaluate(self, snapshot: Snapshot, settings: AwsSettings) -> list[Finding]:
         findings: list[Finding] = []
         for region, data in net.regions(snapshot):
             missing = net.missing_kinds(data, _REQUIRED)

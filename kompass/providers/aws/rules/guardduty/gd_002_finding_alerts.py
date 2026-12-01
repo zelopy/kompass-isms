@@ -6,7 +6,6 @@ GuardDuty가 활성화된 리전에서, 기본 이벤트 버스에 GuardDuty 결
 
 from typing import Any, ClassVar
 
-from kompass.config import Settings
 from kompass.core.models import Finding, Severity, Snapshot, Status
 from kompass.providers.aws.rules.guardduty._guardduty import (
     DetectorState,
@@ -14,6 +13,7 @@ from kompass.providers.aws.rules.guardduty._guardduty import (
     detector_state,
     region_errors,
 )
+from kompass.providers.aws.settings import AwsSettings
 
 _ENABLED = "ENABLED"
 
@@ -23,7 +23,7 @@ class Gd002FindingAlerts(GuardDutyRule):
     title: ClassVar[str] = "GuardDuty 결과 알림 미설정"
     severity: ClassVar[Severity] = Severity.MEDIUM
 
-    def evaluate(self, snapshot: Snapshot, settings: Settings) -> list[Finding]:
+    def evaluate(self, snapshot: Snapshot, settings: AwsSettings) -> list[Finding]:
         return [
             self._judge(snapshot, region, data)
             for region, data in snapshot.data.get("regions", {}).items()

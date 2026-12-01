@@ -8,10 +8,10 @@ PASS. 대문자와 소문자는 영문자 1종이다. 정책이 없으면(`NoSuc
 
 from typing import Any, ClassVar
 
-from kompass.config import Settings
 from kompass.core.models import Finding, Severity, Snapshot, Status
 from kompass.core.rules.base import BaseRule
 from kompass.providers.aws.rules.iam import _iam
+from kompass.providers.aws.settings import AwsSettings
 
 _LOGIN_LIMIT_NOTE = "IAM 비밀번호 정책으로 확인할 수 없음"
 
@@ -25,13 +25,13 @@ def character_types(policy: dict[str, Any]) -> int:
     )
 
 
-class Iam004PasswordPolicy(BaseRule):
+class Iam004PasswordPolicy(BaseRule[AwsSettings]):
     id: ClassVar[str] = "IAM-004"
     service: ClassVar[str] = "iam"
     title: ClassVar[str] = "비밀번호 정책 미흡"
     severity: ClassVar[Severity] = Severity.MEDIUM
 
-    def evaluate(self, snapshot: Snapshot, settings: Settings) -> list[Finding]:
+    def evaluate(self, snapshot: Snapshot, settings: AwsSettings) -> list[Finding]:
         if "password_policy" not in snapshot.data:
             return [_iam.missing_section(self, snapshot, "password_policy", "비밀번호 정책")]
         policy = snapshot.data["password_policy"]

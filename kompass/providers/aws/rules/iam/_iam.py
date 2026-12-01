@@ -10,6 +10,7 @@ from typing import Any
 
 from kompass.core.models import Finding, Snapshot, Status
 from kompass.core.rules.base import ACCOUNT_RESOURCE, BaseRule, errors_evidence, errors_for
+from kompass.providers.aws.settings import AwsSettings
 
 ROOT_USER = "<root_account>"
 KEY_SLOTS = (1, 2)
@@ -62,7 +63,11 @@ def days_between(earlier: datetime, later: datetime) -> int:
 
 
 def account_finding(
-    rule: BaseRule, snapshot: Snapshot, status: Status, message: str, evidence: dict[str, Any]
+    rule: BaseRule[AwsSettings],
+    snapshot: Snapshot,
+    status: Status,
+    message: str,
+    evidence: dict[str, Any],
 ) -> Finding:
     return rule.finding(
         snapshot,
@@ -74,7 +79,9 @@ def account_finding(
     )
 
 
-def missing_section(rule: BaseRule, snapshot: Snapshot, key: str, what: str) -> Finding:
+def missing_section(
+    rule: BaseRule[AwsSettings], snapshot: Snapshot, key: str, what: str
+) -> Finding:
     return account_finding(
         rule,
         snapshot,
@@ -85,7 +92,7 @@ def missing_section(rule: BaseRule, snapshot: Snapshot, key: str, what: str) -> 
 
 
 def unreported_users(
-    rule: BaseRule, snapshot: Snapshot, rows: list[dict[str, str]]
+    rule: BaseRule[AwsSettings], snapshot: Snapshot, rows: list[dict[str, str]]
 ) -> list[Finding]:
     """권한 정보에는 있지만 자격증명 보고서에 없는 사용자마다 ERROR (ADR-045).
 

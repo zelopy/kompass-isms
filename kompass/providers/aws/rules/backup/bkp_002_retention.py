@@ -6,7 +6,6 @@
 
 from typing import Any, ClassVar
 
-from kompass.config import Settings
 from kompass.core.models import Finding, Severity, Snapshot, Status
 from kompass.core.rules.base import errors_evidence, errors_for
 from kompass.providers.aws.rules.backup._backup import (
@@ -16,6 +15,7 @@ from kompass.providers.aws.rules.backup._backup import (
     plan_rules,
     region_errors,
 )
+from kompass.providers.aws.settings import AwsSettings
 
 
 def _rule_evidence(rule: dict[str, Any]) -> dict[str, Any]:
@@ -41,7 +41,7 @@ class Bkp002Retention(BackupRule):
     title: ClassVar[str] = "AWS Backup 보존 기간 부족"
     severity: ClassVar[Severity] = Severity.MEDIUM
 
-    def evaluate(self, snapshot: Snapshot, settings: Settings) -> list[Finding]:
+    def evaluate(self, snapshot: Snapshot, settings: AwsSettings) -> list[Finding]:
         findings: list[Finding] = []
         for region, data in snapshot.data.get("regions", {}).items():
             plans = data.get("plans")
@@ -66,7 +66,7 @@ class Bkp002Retention(BackupRule):
         return findings
 
     def _judge(
-        self, snapshot: Snapshot, settings: Settings, region: str, plan: dict[str, Any]
+        self, snapshot: Snapshot, settings: AwsSettings, region: str, plan: dict[str, Any]
     ) -> Finding:
         name = plan_name(plan)
         # 조치 명령(update-backup-plan)은 계획 이름이 아니라 ID를 받는다

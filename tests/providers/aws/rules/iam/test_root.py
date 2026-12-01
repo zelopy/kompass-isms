@@ -1,11 +1,11 @@
 """IAM-001 루트 MFA, IAM-002 루트 액세스 키, IAM-008 루트 최근 사용."""
 
-from kompass.config import Settings
 from kompass.core.models import Finding, Severity, Status
 from kompass.core.rules.base import BaseRule
 from kompass.providers.aws.rules.iam.iam_001_root_mfa import Iam001RootMfa
 from kompass.providers.aws.rules.iam.iam_002_root_access_key import Iam002RootAccessKey
 from kompass.providers.aws.rules.iam.iam_008_root_recent_use import Iam008RootRecentUse
+from kompass.providers.aws.settings import AwsSettings
 from tests.providers.aws.rules.iam.data import collect_error, days_ago, root_row, snapshot, summary
 
 IAM001 = Iam001RootMfa()
@@ -15,7 +15,7 @@ NO_ROOT_CREDENTIALS = root_row(password=False, password_last_changed="N/A", mfa=
 
 
 def _one(rule: BaseRule, **kwargs: object) -> Finding:
-    [finding] = rule.evaluate(snapshot(**kwargs), Settings())  # type: ignore[arg-type]
+    [finding] = rule.evaluate(snapshot(**kwargs), AwsSettings())  # type: ignore[arg-type]
     return finding
 
 

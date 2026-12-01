@@ -302,18 +302,22 @@ uv run python -c "import boto3; r = boto3.Session(profile_name='kompass-audit').
 조직의 기준이 기본값과 다르면 `kompass.yaml`을 만든다. 파일이 없으면 기본값으로 판정한다.
 
 ```yaml
-# kompass.yaml 예시: 바꿀 값만 적는다
-iam:
-  unused_credential_days: 60
-logs:
-  min_retention_days: 730
-ec2:
-  admin_ports: [22, 3389, 5985, 5986]
+# kompass.yaml 예시: 바꿀 값만 적는다. 판정 기준값은 공급자 이름(aws:) 아래에 둔다
+aws:
+  iam:
+    unused_credential_days: 60
+  logs:
+    min_retention_days: 730
+  ec2:
+    admin_ports: [22, 3389, 5985, 5986]
+llm:
+  effort: medium
 ```
 
 - 위치: `--config <경로>`로 지정하거나, 실행하는 폴더의 `kompass.yaml`을 자동으로 읽는다.
 - 정의되지 않은 키나 잘못된 값이 있으면 판정 전에 멈춘다 (종료 코드 2). 오타가 조용히 무시되어 기본값으로 판정되는 일을 막기 위해서다.
 - 적용한 기준값은 판정 결과 파일과 보고서 "점검 정보"에 남는다. `llm:` 설정은 판정과 무관하므로 남기지 않는다.
+- 이전 버전의 모양(맨 위에 바로 `iam:`·`ec2:` 등)도 AWS 기준값으로 읽는다. 실행하면 `aws:` 아래로 옮기라는 안내가 나오며 결과는 같다. 예전 모양과 `aws:`를 한 파일에 함께 쓰면 어느 값을 적용할지 모호하므로 판정 전에 멈춘다 (종료 코드 2).
 
 전체 키와 기본값은 [부록 B](#b-kompassyaml-전체-키).
 
@@ -732,32 +736,34 @@ reports/
 
 ### B. `kompass.yaml` 전체 키
 
+`aws.`로 시작하는 키는 `aws:` 아래에, `llm.`으로 시작하는 키는 맨 위 `llm:` 아래에 쓴다.
+
 | 키 | 기본값 | 쓰는 룰 | 뜻 |
 |---|---|---|---|
-| `cloudtrail.require_read_events` | `true` | CT-001 | 관리 이벤트를 읽기·쓰기 모두 기록해야 양호. `false`면 쓰기만 기록해도 양호 |
-| `ec2.admin_ports` | `[22, 3389]` | SG-001 | 전체 개방되면 안 되는 관리 포트 |
-| `ec2.db_ports` | `[3306, 5432, 1433, 1521, 27017, 6379]` | SG-003 | 전체 개방되면 안 되는 데이터베이스 포트 |
-| `s3.require_kms` | `false` | S3-004 | `true`면 SSE-KMS일 때만 양호 |
-| `s3.exclude_log_target_buckets` | `false` | S3-005 | `true`면 다른 버킷의 로그를 받는 버킷은 해당 없음 |
-| `iam.unused_credential_days` | `90` | IAM-005 | 미사용 자격증명 기준 일수 |
-| `iam.access_key_rotation_days` | `90` | IAM-006 | 액세스 키 교체 주기 일수 |
-| `iam.root_recent_use_days` | `90` | IAM-008 | 루트 계정 최근 사용으로 볼 일수 |
-| `iam.password_policy.min_length_two_types` | `10` | IAM-004 | 문자 종류 2종 조합일 때 최소 길이 (KISA CA-04) |
-| `iam.password_policy.min_length_three_types` | `8` | IAM-004 | 문자 종류 3종 조합일 때 최소 길이 (KISA CA-04) |
-| `iam.instance_actions` | `[9개 작업]` | IAM-010 | 인스턴스 생성·삭제·수정·접속 작업 (`ec2:RunInstances`, `ssm:StartSession` 등). 와일드카드 허용 |
-| `iam.network_actions` | `[27개 작업]` | IAM-011 | 보안그룹·네트워크 ACL·VPC·라우팅·ELB·Route 53 변경 작업 |
-| `rds.min_backup_retention_days` | `7` | RDS-004 | RDS 자동 백업 최소 보존 일수 (1 이상) |
-| `backup.min_retention_days` | `7` | BKP-002 | AWS Backup 규칙 최소 보존 일수 (1 이상) |
-| `backup.max_backup_age_days` | `7` | BKP-003 | 마지막 백업 뒤 허용하는 최대 경과 일수 (1 이상) |
-| `elb.min_tls_version` | `TLSv1.2` | ELB-002 | 리스너 보안 정책이 허용해도 되는 최소 TLS 버전 (`TLSv1`, `TLSv1.1`, `TLSv1.2`, `TLSv1.3`) |
-| `logs.min_retention_days` | `365` | LOG-001, CT-002 | 보안 로그 최소 보존 일수 (1 이상) |
-| `logs.security_log_group_prefixes` | `["/aws/rds/"]` | LOG-001 | 보안 로그로 보는 로그 그룹 이름 접두사 (추적·흐름 로그 대상 그룹은 항상 포함) |
+| `aws.cloudtrail.require_read_events` | `true` | CT-001 | 관리 이벤트를 읽기·쓰기 모두 기록해야 양호. `false`면 쓰기만 기록해도 양호 |
+| `aws.ec2.admin_ports` | `[22, 3389]` | SG-001 | 전체 개방되면 안 되는 관리 포트 |
+| `aws.ec2.db_ports` | `[3306, 5432, 1433, 1521, 27017, 6379]` | SG-003 | 전체 개방되면 안 되는 데이터베이스 포트 |
+| `aws.s3.require_kms` | `false` | S3-004 | `true`면 SSE-KMS일 때만 양호 |
+| `aws.s3.exclude_log_target_buckets` | `false` | S3-005 | `true`면 다른 버킷의 로그를 받는 버킷은 해당 없음 |
+| `aws.iam.unused_credential_days` | `90` | IAM-005 | 미사용 자격증명 기준 일수 |
+| `aws.iam.access_key_rotation_days` | `90` | IAM-006 | 액세스 키 교체 주기 일수 |
+| `aws.iam.root_recent_use_days` | `90` | IAM-008 | 루트 계정 최근 사용으로 볼 일수 |
+| `aws.iam.password_policy.min_length_two_types` | `10` | IAM-004 | 문자 종류 2종 조합일 때 최소 길이 (KISA CA-04) |
+| `aws.iam.password_policy.min_length_three_types` | `8` | IAM-004 | 문자 종류 3종 조합일 때 최소 길이 (KISA CA-04) |
+| `aws.iam.instance_actions` | `[9개 작업]` | IAM-010 | 인스턴스 생성·삭제·수정·접속 작업 (`ec2:RunInstances`, `ssm:StartSession` 등). 와일드카드 허용 |
+| `aws.iam.network_actions` | `[27개 작업]` | IAM-011 | 보안그룹·네트워크 ACL·VPC·라우팅·ELB·Route 53 변경 작업 |
+| `aws.rds.min_backup_retention_days` | `7` | RDS-004 | RDS 자동 백업 최소 보존 일수 (1 이상) |
+| `aws.backup.min_retention_days` | `7` | BKP-002 | AWS Backup 규칙 최소 보존 일수 (1 이상) |
+| `aws.backup.max_backup_age_days` | `7` | BKP-003 | 마지막 백업 뒤 허용하는 최대 경과 일수 (1 이상) |
+| `aws.elb.min_tls_version` | `TLSv1.2` | ELB-002 | 리스너 보안 정책이 허용해도 되는 최소 TLS 버전 (`TLSv1`, `TLSv1.1`, `TLSv1.2`, `TLSv1.3`) |
+| `aws.logs.min_retention_days` | `365` | LOG-001, CT-002 | 보안 로그 최소 보존 일수 (1 이상) |
+| `aws.logs.security_log_group_prefixes` | `["/aws/rds/"]` | LOG-001 | 보안 로그로 보는 로그 그룹 이름 접두사 (추적·흐름 로그 대상 그룹은 항상 포함) |
 | `llm.model` | `claude-opus-5-5` | — | LLM 기능에 쓰는 모델 |
 | `llm.effort` | `high` | — | 추론 깊이 (`low`, `medium`, `high`, `xhigh`, `max`) |
 | `llm.max_tokens` | `16000` | — | 요청 하나의 최대 출력 토큰 (1024 이상) |
 | `llm.timeout_s` | `300` | — | 요청 하나의 시간 제한(초). 연결 오류 등은 최대 2회 재시도 |
 
-`iam.instance_actions`와 `iam.network_actions`의 기본 목록은 [kompass/config.py](../kompass/config.py)에 있다. 목록을 지정하면 기본 목록을 대신한다(추가가 아님).
+`aws.iam.instance_actions`와 `aws.iam.network_actions`의 기본 목록은 [kompass/providers/aws/settings.py](../kompass/providers/aws/settings.py)에 있다. 목록을 지정하면 기본 목록을 대신한다(추가가 아님).
 
 ### C. 점검 항목
 
