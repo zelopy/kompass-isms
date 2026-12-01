@@ -7,10 +7,13 @@ from typing import Any
 import pytest
 from pydantic import BaseModel
 
-from kompass.evals.cases import load_cases
-from kompass.evals.grader import METRICS, load_golden
-from kompass.evals.providers import OracleProvider
-from kompass.evals.runner import (
+from kompass.interpreter.llm import LLMError, LLMResponse
+from kompass.interpreter.sources import SourceIndexError, SourceLookup, load_index
+from kompass.providers.aws.cli_check import AwsCliChecker
+from kompass.providers.aws.evals.cases import load_cases
+from kompass.providers.aws.evals.grader import METRICS, load_golden
+from kompass.providers.aws.evals.providers import OracleProvider
+from kompass.providers.aws.evals.runner import (
     RunConfig,
     done_keys,
     harness_digest,
@@ -19,12 +22,9 @@ from kompass.evals.runner import (
     summarize,
     write_state,
 )
-from kompass.interpreter.llm import LLMError, LLMResponse
-from kompass.interpreter.sources import SourceIndexError, SourceLookup, load_index
-from kompass.providers.aws.cli_check import AwsCliChecker
 from kompass.providers.registry import rule_titles
 
-EVAL_DIR = Path(__file__).parents[2] / "evals" / "explain"
+EVAL_DIR = Path(__file__).parents[4] / "evals" / "explain"
 GOLDEN = load_golden(EVAL_DIR / "golden.yaml")
 CASES = load_cases(EVAL_DIR / "cases")[:3]
 

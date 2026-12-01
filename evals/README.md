@@ -15,11 +15,11 @@ LLM 출력의 품질을 측정하는 평가셋이다. 지금은 두 흐름을 �
 |---|---|---|
 | 케이스 | [explain/cases/](explain/cases/) `<id>.json` (목록: [explain/cases.md](explain/cases.md)) | [evidence/cases/](evidence/cases/) `<id>.yaml` |
 | 정답 | [explain/golden.yaml](explain/golden.yaml) | 케이스 파일 안 (`expected_gaps`, `max_gaps`, `sensitive`) |
-| 채점기 | [kompass/evals/grader.py](../kompass/evals/grader.py) | [kompass/evals/evidence.py](../kompass/evals/evidence.py) |
+| 채점기 | [kompass/providers/aws/evals/grader.py](../kompass/providers/aws/evals/grader.py) | [kompass/providers/aws/evals/evidence.py](../kompass/providers/aws/evals/evidence.py) |
 | 실행기 | [scripts/run_explain_eval.py](../scripts/run_explain_eval.py) | [scripts/run_evidence_eval.py](../scripts/run_evidence_eval.py) |
 | 케이스 생성 | [scripts/make_eval_cases.py](../scripts/make_eval_cases.py) | 직접 작성 |
 | 결과 | `.claude/hillclimb/explain/<variant>/` | `.claude/hillclimb/evidence/<variant>/` |
-| 테스트 | [tests/evals/](../tests/evals/) | [tests/evals/test_evidence_eval.py](../tests/evals/test_evidence_eval.py) |
+| 테스트 | [tests/providers/aws/evals/](../tests/providers/aws/evals/) | [tests/providers/aws/evals/test_evidence_eval.py](../tests/providers/aws/evals/test_evidence_eval.py) |
 
 케이스는 모두 가공한 가짜 데이터다 (CLAUDE.md 원칙 4).
 

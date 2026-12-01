@@ -21,8 +21,8 @@ from kompass.core.models import (
     ResourceNote,
     RuleExplanationDraft,
 )
-from kompass.evals.grader import kisa_sections
 from kompass.interpreter.llm import LLMProvider, LLMResponse, Usage
+from kompass.providers.aws.evals.grader import kisa_sections
 
 _NEEDS_ACTION = {"FAIL", "ERROR", "REVIEW"}
 

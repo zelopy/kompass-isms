@@ -5,7 +5,7 @@ from pathlib import Path
 import pytest
 
 from kompass.core.models import EvalCase, Status
-from kompass.evals.cases import (
+from kompass.providers.aws.evals.cases import (
     CaseError,
     case_report,
     cases_markdown,
@@ -15,7 +15,7 @@ from kompass.evals.cases import (
 )
 from tests.reporters.sample import finding
 
-CASES_DIR = Path(__file__).parents[2] / "evals" / "explain" / "cases"
+CASES_DIR = Path(__file__).parents[4] / "evals" / "explain" / "cases"
 
 
 def _case(**overrides: object) -> EvalCase:

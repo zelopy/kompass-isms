@@ -1,7 +1,7 @@
 """AWS CLI 조치 명령 검사: botocore 모델로 서비스·작업·옵션을 확인한다 (ADR-033, ADR-057).
 
-해설 평가 채점기(`kompass.evals.grader`)의 `CliChecker` 구현이다. 채점기는 공급자를 모르고,
-호출하는 쪽이 이 검사기를 넘긴다.
+해설 평가 채점기(`kompass.providers.aws.evals.grader`)의 `CliChecker` 구현이다.
+채점기는 넘겨받은 검사기를 쓴다.
 """
 
 import shlex
@@ -222,7 +222,7 @@ def _iam_action_to_botocore(operation: str) -> str | None:
 
 
 class AwsCliChecker:
-    """`kompass.evals.grader.CliChecker` 구현."""
+    """`kompass.providers.aws.evals.grader.CliChecker` 구현."""
 
     def parse(self, lines: Iterable[str]) -> list[CliCommand]:
         return parse_cli(lines)

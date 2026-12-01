@@ -16,14 +16,21 @@ from pathlib import Path
 
 from kompass.config import load_settings
 from kompass.core.snapshots import project_root
-from kompass.evals.cases import case_report, load_cases
-from kompass.evals.grader import load_golden
-from kompass.evals.providers import NullProvider, OracleProvider
-from kompass.evals.runner import RunConfig, harness_digest, regrade, run, summarize, write_state
 from kompass.interpreter.explainer import estimate_explanation
 from kompass.interpreter.llm import ClaudeProvider, LLMError, LLMProvider, Usage, estimate_cost
 from kompass.interpreter.sources import SourceIndexError, SourceLookup, load_index
 from kompass.providers.aws.cli_check import AwsCliChecker
+from kompass.providers.aws.evals.cases import case_report, load_cases
+from kompass.providers.aws.evals.grader import load_golden
+from kompass.providers.aws.evals.providers import NullProvider, OracleProvider
+from kompass.providers.aws.evals.runner import (
+    RunConfig,
+    harness_digest,
+    regrade,
+    run,
+    summarize,
+    write_state,
+)
 from kompass.providers.registry import rule_titles
 
 ROOT = project_root() or Path.cwd()
@@ -31,7 +38,7 @@ EVAL_DIR = ROOT / "evals" / "explain"
 OUT_DIR = ROOT / ".claude" / "hillclimb" / "explain"
 HARNESS = [
     ROOT / "scripts" / "run_explain_eval.py",
-    ROOT / "kompass" / "evals",
+    ROOT / "kompass" / "providers" / "aws" / "evals",
     ROOT / "kompass" / "providers" / "aws" / "cli_check.py",
     EVAL_DIR,
 ]

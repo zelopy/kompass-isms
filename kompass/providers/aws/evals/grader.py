@@ -33,7 +33,6 @@ from kompass.core.models import (
     Status,
 )
 from kompass.core.rules.base import ACCOUNT_RESOURCE
-from kompass.evals.cases import case_report
 from kompass.interpreter.explainer import (
     RuleGroup,
     check_draft,
@@ -42,6 +41,7 @@ from kompass.interpreter.explainer import (
     select_groups,
 )
 from kompass.interpreter.sources import SourceLookup, normalize_for_match
+from kompass.providers.aws.evals.cases import case_report
 
 METRICS = (
     "verified",

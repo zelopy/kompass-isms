@@ -2,13 +2,14 @@
 
     uv run python scripts/build_demo.py
 
-가공 시나리오(`kompass/demo.py`)만 쓰며 AWS·LLM·원문 색인을 읽지 않는다. 리포터나 매핑 데이터를
-바꾸면 다시 실행해 커밋한다. 다르면 `tests/test_demo.py`가 실패한다.
+가공 시나리오(`kompass/providers/aws/demo.py`)만 쓰며 AWS·LLM·원문 색인을 읽지 않는다.
+리포터나 매핑 데이터를 바꾸면 다시 실행해 커밋한다.
+다르면 `tests/providers/aws/test_demo.py`가 실패한다.
 """
 
 from pathlib import Path
 
-from kompass.demo import DEMO_PATH, demo_report
+from kompass.providers.aws.demo import DEMO_PATH, demo_report
 from kompass.providers.registry import rule_titles
 from kompass.reporters.html_reporter import render_html
 

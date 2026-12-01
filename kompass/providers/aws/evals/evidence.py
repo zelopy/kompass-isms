@@ -37,11 +37,11 @@ from kompass.core.models import (
     Finding,
     ScanManifest,
 )
-from kompass.evals.providers import RecordingProvider
-from kompass.evals.providers import payload_of as _payload_of
 from kompass.interpreter.documents import load_submission
 from kompass.interpreter.evidence_reviewer import review_submission
 from kompass.interpreter.llm import LLMError, LLMProvider, LLMResponse, Usage, estimate_cost
+from kompass.providers.aws.evals.providers import RecordingProvider
+from kompass.providers.aws.evals.providers import payload_of as _payload_of
 from kompass.standards.data import load_mappings
 from kompass.standards.mapper import build_report
 

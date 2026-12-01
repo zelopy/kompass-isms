@@ -5,16 +5,6 @@ from pathlib import Path
 import pytest
 
 from kompass.core.models import EvalCase, Remediation, RuleExplanationDraft
-from kompass.evals.cases import EVAL_TIME, case_report, load_cases
-from kompass.evals.grader import (
-    METRICS,
-    CaseOutcome,
-    grade,
-    kisa_sections,
-    load_golden,
-    style_violations,
-)
-from kompass.evals.providers import NullProvider, OracleProvider, RecordingProvider
 from kompass.interpreter.explainer import explain_report
 from kompass.interpreter.llm import LLMProvider
 from kompass.interpreter.sources import SourceIndexError, SourceLookup, load_index
@@ -25,10 +15,20 @@ from kompass.providers.aws.cli_check import (
     parse_cli,
     split_commands,
 )
+from kompass.providers.aws.evals.cases import EVAL_TIME, case_report, load_cases
+from kompass.providers.aws.evals.grader import (
+    METRICS,
+    CaseOutcome,
+    grade,
+    kisa_sections,
+    load_golden,
+    style_violations,
+)
+from kompass.providers.aws.evals.providers import NullProvider, OracleProvider, RecordingProvider
 from kompass.providers.aws.rules.registry import RULES
 from kompass.providers.registry import rule_titles
 
-EVAL_DIR = Path(__file__).parents[2] / "evals" / "explain"
+EVAL_DIR = Path(__file__).parents[4] / "evals" / "explain"
 GOLDEN = load_golden(EVAL_DIR / "golden.yaml")
 
 
@@ -215,7 +215,7 @@ def test_boolean_value_structures_are_flags() -> None:
 def test_core_quote_may_include_section_label() -> None:
     # 기준선에서 발견: 모델이 "조치 방법 …"처럼 구간 이름까지 인용한다
     from kompass.core.models import SourceEntry, SourceIndex
-    from kompass.evals.grader import is_core_quote
+    from kompass.providers.aws.evals.grader import is_core_quote
 
     index = SourceIndex(
         built_at=EVAL_TIME,
@@ -230,7 +230,7 @@ def test_core_quote_may_include_section_label() -> None:
 
 
 def test_account_scoped_writes_are_not_target_judged() -> None:
-    from kompass.evals.grader import _PLACEHOLDER  # noqa: F401  (형식 확인용)
+    from kompass.providers.aws.evals.grader import _PLACEHOLDER  # noqa: F401  (형식 확인용)
 
     [command] = parse_cli(
         ["aws s3control put-public-access-block --account-id 123456789012 "
@@ -243,7 +243,7 @@ def test_rds_targets_include_cluster_identifier_and_custom_parameter_group() -> 
     # RDS-005 실제 실행에서 발견: 클러스터 finding의 리소스는 "cluster:<식별자>"이고,
     # SSL 강제 조치는 증적의 파라미터 그룹을 바꾼다. 기본 그룹(default.*)은 AWS가 수정을 막으므로
     # 대상이 아니다 (수정 명령은 대상 불일치로 남는다)
-    from kompass.evals.grader import _targets
+    from kompass.providers.aws.evals.grader import _targets
 
     cases = {c.id: c for c in load_cases(EVAL_DIR / "cases")}
     targets = _targets(cases["syn-rds-005-engine-default"].findings)
@@ -255,7 +255,7 @@ def test_rds_targets_include_cluster_identifier_and_custom_parameter_group() -> 
 def test_elb_targets_include_classic_load_balancer_name() -> None:
     # ELB 실제 실행에서 발견: Classic finding의 리소스는 "classic:<이름>"이고, 명령은
     # --load-balancer-name <이름>으로 가리킨다
-    from kompass.evals.grader import _targets
+    from kompass.providers.aws.evals.grader import _targets
 
     cases = {c.id: c for c in load_cases(EVAL_DIR / "cases")}
     targets = _targets(cases["syn-elb-001-classic-nlb"].findings)
@@ -266,7 +266,7 @@ def test_elb_targets_include_classic_load_balancer_name() -> None:
 def test_rds_targets_include_cluster_snapshot_identifier() -> None:
     # RDS-006 실제 실행에서 발견: 클러스터 스냅샷 finding의 리소스는
     # "cluster-snapshot:<식별자>"이고, 명령은 --db-cluster-snapshot-identifier <식별자>로 가리킨다
-    from kompass.evals.grader import _targets
+    from kompass.providers.aws.evals.grader import _targets
 
     cases = {c.id: c for c in load_cases(EVAL_DIR / "cases")}
     targets = _targets(cases["syn-rds-006-cluster-shared"].findings)
@@ -277,7 +277,7 @@ def test_rds_targets_include_cluster_snapshot_identifier() -> None:
 def test_backup_targets_include_plan_name_and_id() -> None:
     # BKP-002 오라클 실행에서 발견: finding의 리소스는 "backup-plan:<이름>"이지만
     # update-backup-plan은 --backup-plan-id <ID>로 가리킨다
-    from kompass.evals.grader import _targets
+    from kompass.providers.aws.evals.grader import _targets
 
     cases = {c.id: c for c in load_cases(EVAL_DIR / "cases")}
     findings = cases["syn-bkp-002-review-error"].findings
@@ -289,7 +289,7 @@ def test_backup_targets_include_plan_name_and_id() -> None:
 def test_error_actions_include_denied_lookups_nested_in_listeners() -> None:
     # ELB는 리스너별 수집 오류를 evidence.listeners[].errors에 남긴다.
     # 거부된 조회의 재실행도 정답이다
-    from kompass.evals.grader import _required_actions, load_golden
+    from kompass.providers.aws.evals.grader import _required_actions, load_golden
 
     cases = {c.id: c for c in load_cases(EVAL_DIR / "cases")}
     golden = load_golden(EVAL_DIR / "golden.yaml")

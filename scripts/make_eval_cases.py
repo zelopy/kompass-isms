@@ -22,8 +22,8 @@ from typing import Any
 from kompass.config import Settings
 from kompass.core.models import NEEDS_ACTION, CollectError, EvalCase, Finding, Snapshot
 from kompass.core.snapshots import SnapshotStore, project_root
-from kompass.evals.cases import EVAL_ACCOUNT, cases_markdown, write_cases
 from kompass.pipeline import latest_findings, make_report
+from kompass.providers.aws.evals.cases import EVAL_ACCOUNT, cases_markdown, write_cases
 from kompass.providers.aws.rules.registry import RULES
 
 ROOT = project_root()
@@ -1451,7 +1451,7 @@ def main() -> int:
             continue
         old.unlink()
     write_cases(cases, CASES_DIR)
-    from kompass.evals.cases import load_cases
+    from kompass.providers.aws.evals.cases import load_cases
 
     all_cases = load_cases(CASES_DIR)
     (CASES_DIR.parent / "cases.md").write_text(cases_markdown(all_cases), encoding="utf-8")

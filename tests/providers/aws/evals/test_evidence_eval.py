@@ -6,7 +6,8 @@ from pathlib import Path
 import pytest
 
 from kompass.core.models import EvidenceReviewDraft, SourceDocument, SourceEntry, SourceIndex
-from kompass.evals.evidence import (
+from kompass.interpreter.sources import SourceLookup
+from kompass.providers.aws.evals.evidence import (
     METRICS,
     CaseError,
     NullProvider,
@@ -16,10 +17,9 @@ from kompass.evals.evidence import (
     summarize,
     verdicts,
 )
-from kompass.interpreter.sources import SourceLookup
 from kompass.standards.data import load_mappings
 
-CASES_DIR = Path(__file__).parents[2] / "evals" / "evidence" / "cases"
+CASES_DIR = Path(__file__).parents[4] / "evals" / "evidence" / "cases"
 CASES = load_cases(CASES_DIR)
 LOOKUP = SourceLookup(
     SourceIndex(
