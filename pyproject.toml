@@ -21,6 +21,17 @@ dependencies = [
 [project.scripts]
 kompass = "kompass.cli:run"
 
+[project.optional-dependencies]
+azure = [
+    "azure-identity>=1.27.1",
+    "azure-mgmt-monitor>=7.0.0",
+    "azure-mgmt-network>=33.2.0",
+    "azure-mgmt-resource>=26.0.0",
+    "azure-mgmt-security>=7.0.0",
+    "azure-mgmt-storage>=25.3.0",
+    "msgraph-sdk>=1.65.0",
+]
+
 [dependency-groups]
 dev = [
     "moto[iam,s3,ec2]>=5.0",
