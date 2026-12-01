@@ -195,8 +195,9 @@
   - [x] 기준값 `aws:` 아래로 이동, 예전 모양 읽기·안내, 섞이면 중단 (2026-12-01). AWS 기준값은 `providers/aws/settings.py`, 룰은 `BaseRule[AwsSettings]`. 판정 결과의 기준값 모양은 그대로. MANUAL 부록 B·RULES.md·COVERAGE.md 키에 `aws.` 접두어
   - [x] ARCHITECTURE.md·RULES.md·MANUAL.md 갱신 (CLI 명령 예시 포함) (2026-12-01). 단계마다 고친 뒤 최종 점검: ARCHITECTURE 계층도·모델 정의·AWS 전용 절 표시, "공급자 추가" 절(새 공급자가 갖출 것), README 공급자 구조 소개, CLAUDE.md 모델 위치 규칙
 - [ ] Azure 지원 (공급자 ADR 먼저: 의존성, 가드 방식, 1차 범위)
-  - [ ] ADR-058 초안 검토·미결 결정 (2026-12-02 초안: 의존성 선택 설치, Entra ID 포함 여부, 실습 구독, 인증 기본값)
-  - [ ] Azure 세션·읽기 전용 가드(ARM 파이프라인 정책, Graph 미들웨어)·가드 계약 테스트
+  - [x] ADR-058 초안 검토·미결 결정 (2026-12-02): 의존성 선택 설치 `azure`, Entra ID 포함(`Policy.Read.All`만), 실습 구독 Terraform, 인증 기본값 `az login`. 가드 위치 확인: ARM은 파이프라인 정책, Graph는 전송 계층(미들웨어는 직접 호출 시 건너뜀)
+  - [ ] 실습 Terraform (`lab/azure/`, 사용자 실행)
+  - [ ] Azure 세션·읽기 전용 가드(ARM 파이프라인 정책, Graph 전송 계층)·가드 계약 테스트
   - [ ] 실습 구독에서 가드·권한 확인
   - [ ] 1차 룰 (AZST-001~003, AZNSG-001~003, AZLOG-001, AZDEF-001, AZENT-001 후보), 룰마다 테스트 먼저
   - [ ] KISA 매핑 원문 확인 (사용자)
