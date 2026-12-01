@@ -11,8 +11,8 @@ from mcp import Client
 from kompass.agent.mcp_server import FINDINGS_TOOL, McpSession, build_server
 from kompass.core.models import AgentToolCall, AuditReport, Status
 from kompass.providers.aws import tools
+from kompass.providers.aws.provider import aws_profile
 from kompass.providers.aws.tools import AwsToolset, Tool, ToolContext, ToolResult
-from kompass.providers.registry import rule_titles
 from tests.providers.aws.tool_context import ACCOUNT, REGION, admin
 from tests.reporters.sample import finding, sample_report
 
@@ -42,7 +42,7 @@ def session(context: ToolContext, tmp_path: Path) -> tuple[McpSession, str]:
         AwsToolset(context),
         tmp_path / "mcp.jsonl",
         max_calls=3,
-        rule_titles=rule_titles(),
+        profile=aws_profile(),
     ), group
 
 

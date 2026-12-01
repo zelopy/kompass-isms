@@ -12,7 +12,7 @@
 
 import json
 from collections import Counter
-from collections.abc import Mapping, Sequence
+from collections.abc import Sequence
 from dataclasses import dataclass
 from importlib.resources import files
 from typing import Any
@@ -26,6 +26,7 @@ from kompass.core.models import (
     RuleExplanation,
     TokenUsage,
 )
+from kompass.core.profile import ProviderProfile
 from kompass.core.rules.base import ACCOUNT_RESOURCE
 from kompass.interpreter.llm import LLMProvider, Usage
 
@@ -48,12 +49,12 @@ def prepare_assessment(
     report: AuditReport,
     explanations: Sequence[RuleExplanation],
     names: tuple[str, ...],
-    rule_titles: Mapping[str, str],
+    profile: ProviderProfile,
 ) -> PreparedAssessment:
     """프롬프트를 만든다. 원본 식별정보가 남으면 MaskingError (보내지 않는다)."""
     findings = [f for f in report.findings if f.status in NEEDS_ACTION]
     shown = findings[:MAX_FINDINGS]
-    masker = Masker(names)
+    masker = Masker(names, identifiers=profile.identifiers)
     masked: list[dict[str, Any]] = masker.mask(
         [
             {
@@ -78,7 +79,7 @@ def prepare_assessment(
         rules.append(
             {
                 "id": rule_id,
-                "title": rule_titles.get(rule_id, rule_id),
+                "title": profile.rule_titles.get(rule_id, rule_id),
                 "finding_count": counts[rule_id],
                 "priority": explained.explanation.priority if explained else None,
                 # 룰별 해설은 복원된 상태로 저장되어 있으므로 같은 마스커로 다시 가린다
@@ -128,10 +129,10 @@ def assess_report(
     explanations: Sequence[RuleExplanation],
     provider: LLMProvider,
     names: tuple[str, ...],
-    rule_titles: Mapping[str, str],
+    profile: ProviderProfile,
 ) -> tuple[RiskAssessment, list[tuple[str, Usage]]]:
     """종합 평가를 만든다. LLMError·MaskingError는 호출한 쪽이 실패로 기록한다."""
-    prepared = prepare_assessment(report, explanations, names, rule_titles)
+    prepared = prepare_assessment(report, explanations, names, profile)
     prompt = prepared.prompt
     usages: list[tuple[str, Usage]] = []
     fallback_used = False

@@ -19,8 +19,8 @@ from kompass.core.models import (
 from kompass.interpreter.llm import LLMError
 from kompass.providers.aws import tools as agent_tools
 from kompass.providers.aws.guard import ReadOnlyViolation
+from kompass.providers.aws.provider import aws_profile
 from kompass.providers.aws.tools import AwsToolset, Tool, ToolContext, ToolResult
-from kompass.providers.registry import rule_titles
 from tests.agent.fakes import ScriptedAgent
 from tests.providers.aws.tool_context import REGION, admin
 from tests.reporters.sample import ACCOUNT, finding, sample_report
@@ -81,7 +81,7 @@ def _good(payload: dict[str, Any], tools: dict[str, AgentTool]) -> Investigation
 def _run(context: ToolContext, script: Any) -> tuple[InvestigationReport, ScriptedAgent]:
     agent = ScriptedAgent(script)
     return investigate_report(
-        _report(), agent, AwsToolset(context), effort="high", rule_titles=rule_titles()
+        _report(), agent, AwsToolset(context), effort="high", profile=aws_profile()
     ), agent
 
 
@@ -201,7 +201,7 @@ def test_investigation_does_not_modify_findings(context: ToolContext) -> None:
     report = _report()
     before = report.model_dump()
     investigate_report(
-        report, ScriptedAgent(_good), AwsToolset(context), effort="high", rule_titles=rule_titles()
+        report, ScriptedAgent(_good), AwsToolset(context), effort="high", profile=aws_profile()
     )
     assert report.model_dump() == before
     with pytest.raises(ValidationError):  # Finding은 동결 모델이다

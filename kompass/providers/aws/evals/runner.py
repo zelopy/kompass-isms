@@ -13,13 +13,14 @@ import math
 import statistics
 import threading
 import time
-from collections.abc import Callable, Mapping, Sequence
+from collections.abc import Callable, Sequence
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
 from kompass.core.models import EvalCase, Golden
+from kompass.core.profile import ProviderProfile
 from kompass.interpreter.explainer import SYSTEM_PROMPT, explain_report
 from kompass.interpreter.llm import LLMProvider, Usage, estimate_cost
 from kompass.interpreter.sources import SourceLookup
@@ -98,7 +99,7 @@ def run(
     harness: str,
     on_event: Callable[[str], None] = lambda message: None,
     *,
-    rule_titles: Mapping[str, str],
+    profile: ProviderProfile,
     cli: CliChecker,
 ) -> Path:
     variant_dir = config.out_dir / config.variant
@@ -116,7 +117,7 @@ def run(
                 case_report(case),
                 recorder,
                 lookup,
-                rule_titles=rule_titles,
+                profile=profile,
                 effort=config.effort,
                 assess=False,
             )
@@ -145,7 +146,7 @@ def run(
             first_draft=recorder.attempts[0].parsed,  # type: ignore[arg-type]
             prompts=[a.prompt for a in recorder.attempts],
         )
-        graded = grade(outcome, golden, lookup, rule_titles=rule_titles, cli=cli)
+        graded = grade(outcome, golden, lookup, profile=profile, cli=cli)
         _append(
             variant_dir / "results.jsonl",
             _result_row(case, rep, recorder, graded.scores, graded.details, latency, harness),
@@ -328,7 +329,7 @@ def regrade(
     golden: Golden,
     harness: str,
     *,
-    rule_titles: Mapping[str, str],
+    profile: ProviderProfile,
     cli: CliChecker,
 ) -> int:
     """기록된 응답(traces)을 재생해 다시 채점한다. 사용량·비용·지연은 처음 기록을 유지한다."""
@@ -343,7 +344,7 @@ def regrade(
             case_report(case),
             recorder,
             lookup,
-            rule_titles=rule_titles,
+            profile=profile,
             effort="replay",
             assess=False,
         )
@@ -354,7 +355,7 @@ def regrade(
             first_draft=recorder.attempts[0].parsed,  # type: ignore[arg-type]
             prompts=[a.prompt for a in recorder.attempts],
         )
-        graded = grade(outcome, golden, lookup, rule_titles=rule_titles, cli=cli)
+        graded = grade(outcome, golden, lookup, profile=profile, cli=cli)
         row["grade"] = graded.scores
         row["meta"] = {**row["meta"], **graded.details, "harness_sha": harness}
     path = variant_dir / "results.jsonl"

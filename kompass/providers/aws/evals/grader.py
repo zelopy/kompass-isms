@@ -17,7 +17,7 @@
 
 import json
 import re
-from collections.abc import Iterable, Mapping, Sequence
+from collections.abc import Iterable, Sequence
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any, Literal, Protocol
@@ -32,6 +32,7 @@ from kompass.core.models import (
     RuleExplanationDraft,
     Status,
 )
+from kompass.core.profile import ProviderProfile
 from kompass.core.rules.base import ACCOUNT_RESOURCE
 from kompass.interpreter.explainer import (
     RuleGroup,
@@ -42,6 +43,7 @@ from kompass.interpreter.explainer import (
 )
 from kompass.interpreter.sources import SourceLookup, normalize_for_match
 from kompass.providers.aws.evals.cases import case_report
+from kompass.providers.aws.provider import aws_profile
 
 METRICS = (
     "verified",
@@ -165,7 +167,7 @@ def sensitive_values(case: EvalCase) -> set[str]:
     """LLM에 가면 안 되는 원본 값: 리소스, 모은 이름, 정규식으로 찾은 ID·계정·IP."""
     report = case_report(case)
     values = {f.resource for f in case.findings if f.resource != ACCOUNT_RESOURCE}
-    values |= set(report_names(report))
+    values |= set(report_names(report, aws_profile()))
     text = json.dumps([f.model_dump(mode="json") for f in case.findings], ensure_ascii=False)
     for pattern in _SENSITIVE:
         values |= set(pattern.findall(text))
@@ -208,7 +210,7 @@ def grade(
     golden: Golden,
     lookup: SourceLookup,
     *,
-    rule_titles: Mapping[str, str],
+    profile: ProviderProfile,
     cli: CliChecker,
 ) -> Grade:
     case, final = outcome.case, outcome.explanation.explanation
@@ -218,7 +220,7 @@ def grade(
     kisa_codes, isms_codes = set(mapping.kisa), set(mapping.isms_p)
 
     # 인용
-    prepared = prepare_request(group, lookup, report_names(report), rule_titles)
+    prepared = prepare_request(group, lookup, report_names(report, profile), profile)
     first_problems = check_draft(outcome.first_draft, prepared, lookup)
     first_cites = outcome.first_draft.citations
     valid_first = [

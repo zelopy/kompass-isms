@@ -7,6 +7,7 @@ from typing import Any
 import pytest
 
 from kompass.core.masking import Masker, MaskingError, load_terms
+from kompass.providers.aws.identifiers import AwsIdentifiers
 
 ACCOUNT = "123456789012"
 OTHER_ACCOUNT = "210987654321"
@@ -50,7 +51,7 @@ SENSITIVE = [
 
 
 def _masked() -> tuple[Masker, Any]:
-    masker = Masker.for_values([FINDING_LIKE])
+    masker = Masker.for_values([FINDING_LIKE], AwsIdentifiers())
     return masker, masker.mask(FINDING_LIKE)
 
 
@@ -112,14 +113,14 @@ def test_unknown_tokens_are_left_alone() -> None:
 
 
 def test_other_account_ids_in_free_text_are_masked() -> None:
-    masker = Masker.for_values([{"message": f"trust from {OTHER_ACCOUNT}"}])
+    masker = Masker.for_values([{"message": f"trust from {OTHER_ACCOUNT}"}], AwsIdentifiers())
     assert OTHER_ACCOUNT not in masker.mask_text(f"trust from {OTHER_ACCOUNT}")
 
 
 def test_short_names_do_not_corrupt_words() -> None:
     # 너무 짧은 이름은 다른 단어 속에서 치환하지 않는다
     data = {"evidence": {"user": "ab"}, "message": "tab and ab"}
-    masker = Masker.for_values([data])
+    masker = Masker.for_values([data], AwsIdentifiers())
     masked = masker.mask(data)
     assert "tab" in masked["message"]
     assert masker.unmask(masked) == data
@@ -130,7 +131,7 @@ def test_name_inside_longer_name_is_masked_consistently() -> None:
         "evidence": {"bucket": "logs", "target_bucket": "logs-archive"},
         "message": "logs to logs-archive",
     }
-    masker = Masker.for_values([data])
+    masker = Masker.for_values([data], AwsIdentifiers())
     masked = masker.mask(data)
     assert "logs" not in json.dumps(masked)
     assert masker.unmask(masked) == data
@@ -138,15 +139,15 @@ def test_name_inside_longer_name_is_masked_consistently() -> None:
 
 @pytest.mark.parametrize("ip", ["198.51.100.7", "2001:db8::1", "172.16.0.0/12"])
 def test_ip_addresses_and_cidrs_masked(ip: str) -> None:
-    masker = Masker.for_values([])
+    masker = Masker.for_values([], AwsIdentifiers())
     masked = masker.mask_text(f"from {ip} allowed")
     assert ip not in masked
     assert masker.unmask_text(masked) == f"from {ip} allowed"
 
 
 def test_table_is_not_shared_between_maskers() -> None:
-    a = Masker.for_values([FINDING_LIKE])
-    b = Masker.for_values([])
+    a = Masker.for_values([FINDING_LIKE], AwsIdentifiers())
+    b = Masker.for_values([], AwsIdentifiers())
     assert b.unmask_text(a.mask_text(ACCOUNT)) != ACCOUNT
 
 
@@ -166,14 +167,14 @@ PRIVATE_BUCKET = "kompass-lab-private-0e094f74"
 def test_resource_field_names_are_masked() -> None:
     # S3 finding은 버킷 이름이 resource에만 있다
     data = {"resource": LOG_BUCKET, "message": f"서버 액세스 로깅이 꺼져 있음: {LOG_BUCKET}"}
-    masker = Masker.for_values([data])
+    masker = Masker.for_values([data], AwsIdentifiers())
     text = json.dumps(masker.mask(data), ensure_ascii=False)
     assert LOG_BUCKET not in text
     assert masker.unmask(masker.mask(data)) == data
 
 
 def test_account_resource_is_not_a_name() -> None:
-    masker = Masker.for_values([{"resource": "account"}])
+    masker = Masker.for_values([{"resource": "account"}], AwsIdentifiers())
     assert masker.mask_text("IAM-004:-:account") == "IAM-004:-:account"
 
 
@@ -184,14 +185,14 @@ def test_names_referenced_from_other_findings() -> None:
         "resource": PRIVATE_BUCKET,
         "evidence": {"target_prefix": f"s3-access/{PRIVATE_BUCKET}/"},
     }
-    masker = Masker.for_values([group, other])
+    masker = Masker.for_values([group, other], AwsIdentifiers())
     text = json.dumps(masker.mask([group, other]), ensure_ascii=False)
     assert PRIVATE_BUCKET not in text and LOG_BUCKET not in text
 
 
 def test_id_like_suffix_inside_name_is_not_a_resource_id() -> None:
     # "...-acl-0e094f74"는 네트워크 ACL ID가 아니라 버킷 이름의 일부다
-    masker = Masker.for_values([{"resource": ACL_BUCKET}])
+    masker = Masker.for_values([{"resource": ACL_BUCKET}], AwsIdentifiers())
     masked = masker.mask_text(f"버킷 {ACL_BUCKET}의 ACL")
     assert "MASKED_ACL" not in masked and "kompass" not in masked
     assert masker.mask_text("acl-0123abcd 와 sg-0123456789abcdef0") == "MASKED_ACL_1 와 MASKED_SG_1"
@@ -199,14 +200,14 @@ def test_id_like_suffix_inside_name_is_not_a_resource_id() -> None:
 
 def test_dict_keys_are_masked() -> None:
     data = {"subnets": {"subnet-074cf8448312397c5": {"public": True}}}
-    masker = Masker.for_values([data])
+    masker = Masker.for_values([data], AwsIdentifiers())
     masked = masker.mask(data)
     assert "subnet-074cf8448312397c5" not in json.dumps(masked)
     assert masker.unmask(masked) == data
 
 
 def test_arn_path_segments_are_masked() -> None:
-    masker = Masker.for_values([])
+    masker = Masker.for_values([], AwsIdentifiers())
     role = masker.mask_text(f"arn:aws:sts::{ACCOUNT}:assumed-role/kompass-audit-role/alice-session")
     assert role.startswith("arn:aws:sts::MASKED_ACCOUNT_1:assumed-role/MASKED_NAME_")
     assert "kompass-audit-role" not in role and "alice-session" not in role
@@ -215,7 +216,7 @@ def test_arn_path_segments_are_masked() -> None:
 
 
 def test_aws_defined_path_segments_are_kept() -> None:
-    masker = Masker.for_values([])
+    masker = Masker.for_values([], AwsIdentifiers())
     arn = (
         f"arn:aws:iam::{ACCOUNT}:role/aws-reserved/sso.amazonaws.com/ap-northeast-2/"
         "AWSReservedSSO_Admin_0123456789abcdef"
@@ -232,7 +233,7 @@ def test_elb_arn_keeps_load_balancer_type() -> None:
         f"arn:aws:elasticloadbalancing:ap-northeast-2:{ACCOUNT}:"
         "listener/app/acme-admin-alb/0123456789abcdef/fedcba9876543210"
     )
-    masker = Masker.for_values([{"evidence": {"errors": [{"resource": arn}]}}])
+    masker = Masker.for_values([{"evidence": {"errors": [{"resource": arn}]}}], AwsIdentifiers())
     assert "app" not in masker.names
     masked = masker.mask_text(arn)
     assert ":listener/app/MASKED_NAME_" in masked
@@ -240,19 +241,19 @@ def test_elb_arn_keeps_load_balancer_type() -> None:
 
 
 def test_app_segment_of_other_services_is_masked() -> None:
-    masker = Masker.for_values([{"resource": f"arn:aws:iam::{ACCOUNT}:role/app"}])
+    masker = Masker.for_values([{"resource": f"arn:aws:iam::{ACCOUNT}:role/app"}], AwsIdentifiers())
     assert "app" in masker.names
     assert ":role/MASKED_NAME_" in masker.mask_text(f"arn:aws:iam::{ACCOUNT}:role/app")
 
 
 def test_s3_object_arn_masks_bucket() -> None:
-    masker = Masker.for_values([])
+    masker = Masker.for_values([], AwsIdentifiers())
     masked = masker.mask_text("arn:aws:s3:::my-secret-bucket/path/key.txt")
     assert "my-secret-bucket" not in masked and "path" not in masked
 
 
 def test_iam_unique_ids_and_access_keys_are_masked() -> None:
-    masker = Masker.for_values([])
+    masker = Masker.for_values([], AwsIdentifiers())
     text = "requester AIDAEXAMPLEUSERID0001, key AKIAIOSFODNN7EXAMPLE, role AROAEXAMPLEROLEID0001"
     masked = masker.mask_text(text)
     for raw in ("AIDAEXAMPLEUSERID0001", "AKIAIOSFODNN7EXAMPLE", "AROAEXAMPLEROLEID0001"):
@@ -262,17 +263,17 @@ def test_iam_unique_ids_and_access_keys_are_masked() -> None:
 
 def test_inline_policy_names_are_masked() -> None:
     data = {"evidence": {"policy": "inline:kompass-lab-notaction"}}
-    masker = Masker.for_values([data])
+    masker = Masker.for_values([data], AwsIdentifiers())
     assert "kompass-lab-notaction" not in json.dumps(masker.mask(data))
 
 
 def test_aws_default_names_are_kept() -> None:
-    masker = Masker.for_values([{"group_name": "default"}])
+    masker = Masker.for_values([{"group_name": "default"}], AwsIdentifiers())
     assert masker.mask_text("default 보안그룹") == "default 보안그룹"
 
 
 def test_partial_masking_is_detected() -> None:
-    masker = Masker.for_values([])
+    masker = Masker.for_values([], AwsIdentifiers())
     assert masker.partially_masked("kompass-MASKED_ACL_1 그리고 user/MASKED_NAME_2")
     assert not masker.partially_masked("user/MASKED_NAME_2, SG-001:ap:MASKED_SG_1의 규칙")
 
@@ -283,7 +284,7 @@ def test_name_only_in_arn_and_message_is_masked() -> None:
         "resource": f"arn:aws:iam::{ACCOUNT}:user/bob-ops",
         "message": "관리자 권한이 직접 연결되어 있음: bob-ops",
     }
-    masker = Masker.for_values([data])
+    masker = Masker.for_values([data], AwsIdentifiers())
     masked = masker.mask(data)
     assert "bob-ops" not in json.dumps(masked, ensure_ascii=False)
     token = masked["resource"].rpartition("/")[2]
@@ -292,7 +293,7 @@ def test_name_only_in_arn_and_message_is_masked() -> None:
 
 def test_two_digit_token_numbers_are_not_partial() -> None:
     # 회귀: 같은 종류 자리표시자가 10개를 넘으면 모든 요청이 차단되던 버그 (평가셋이 발견)
-    masker = Masker.for_values([])
+    masker = Masker.for_values([], AwsIdentifiers())
     assert not masker.partially_masked("user/MASKED_NAME_10, MASKED_SG_123")
     assert masker.partially_masked("MASKED_NAME_10-prod")
 
@@ -300,7 +301,7 @@ def test_two_digit_token_numbers_are_not_partial() -> None:
 def test_ids_followed_by_korean_particles_are_masked() -> None:
     # 회귀: 파이썬 \w가 한글도 단어 문자로 봐서 "vpc-…의"의 ID를 가리지 못했다
     # (LLM이 쓴 해설 요약을 종합 평가에 다시 넣을 때 드러남, 전송 직전 검사가 차단)
-    masker = Masker.for_values([])
+    masker = Masker.for_values([], AwsIdentifiers())
     text = (
         "VPC vpc-0a1b2c3d4e5f60718의 리소스, 인터페이스 eni-0f1e2d3c4b5a69788에 공인 IP, "
         "사용자 AIDAEXAMPLEUSERID0001는"
@@ -312,7 +313,7 @@ def test_ids_followed_by_korean_particles_are_masked() -> None:
 
 
 def test_add_names_extends_vocabulary_and_keeps_tokens() -> None:
-    masker = Masker.for_values([{"user": "alice"}])
+    masker = Masker.for_values([{"user": "alice"}], AwsIdentifiers())
     first = masker.mask_text("alice")
     masker.add_names(["platform-admins", "sg-0123456789abcdef0", "ab", "default", "alice"])
     assert "platform-admins" in masker.names
@@ -329,7 +330,7 @@ def test_root_principal_is_kept() -> None:
         "user_arn": "arn:aws:iam::123456789012:root",
         "other": "arn:aws:iam::123456789012:user/alice",
     }
-    masker = Masker.for_values([data])
+    masker = Masker.for_values([data], AwsIdentifiers())
     masker.add_names(["root", "alice"])
     masked = masker.mask(data)
     assert masked["username"] == "root"
@@ -347,7 +348,7 @@ def test_rds_identifiers_and_endpoint_are_masked() -> None:
             "subnet_group": "prod-db-subnets",
         },
     }
-    masker = Masker.for_values([finding])
+    masker = Masker.for_values([finding], AwsIdentifiers())
     text = json.dumps(masker.mask(finding))
     for raw in ("ledger", "orders-db", "abc123xyz", "prod-db-subnets"):
         assert raw not in text, raw
@@ -363,7 +364,7 @@ def test_rds_snapshot_identifiers_are_masked() -> None:
             "shared_accounts": ["210987654321"],
         },
     }
-    masker = Masker.for_values([finding])
+    masker = Masker.for_values([finding], AwsIdentifiers())
     text = json.dumps(masker.mask(finding), ensure_ascii=False)
     for raw in ("ledger", "210987654321"):
         assert raw not in text, raw
@@ -389,7 +390,7 @@ def test_backup_plan_and_resource_names_are_masked() -> None:
             "backup_plan_id": "8a7b6c5d-e4f3-4a2b-9c1d-0e1f2a3b4c5d",
         },
     }
-    masker = Masker.for_values([finding])
+    masker = Masker.for_values([finding], AwsIdentifiers())
     text = json.dumps(masker.mask(finding), ensure_ascii=False)
     raws = ("ledger-orders", "fin-vault", "fin-daily", "fin-35d", "fin-tables", "123456789012")
     for raw in (*raws, "8a7b6c5d-e4f3-4a2b-9c1d-0e1f2a3b4c5d"):
@@ -402,11 +403,11 @@ def test_backup_plan_and_resource_names_are_masked() -> None:
 def test_personal_patterns_are_off_by_default() -> None:
     # 해설·조사 프롬프트는 평가셋 기준선에 묶여 있어 기존 동작을 바꾸지 않는다 (ADR-033)
     text = "담당 alice@example.com, 010-1234-5678"
-    assert Masker().mask_text(text) == text
+    assert Masker(identifiers=AwsIdentifiers()).mask_text(text) == text
 
 
 def test_emails_phones_and_resident_numbers_are_masked() -> None:
-    masker = Masker(personal=True)
+    masker = Masker(personal=True, identifiers=AwsIdentifiers())
     text = (
         "alice.kim+ops@corp.example.co.kr / 010-1234-5678 / 01098765432 / 02-123-4567 / "
         "+82-10-2222-3333 / 900101-1234567 / 9001012345678"
@@ -420,19 +421,21 @@ def test_emails_phones_and_resident_numbers_are_masked() -> None:
 
 
 def test_dates_times_and_aws_numbers_are_not_personal() -> None:
-    masker = Masker(personal=True)
+    masker = Masker(personal=True, identifiers=AwsIdentifiers())
     text = "2026-10-17 08:38:24, 보존 365일, 포트 3306, 계정 123456789012, 규칙 1-65535"
     assert masker.mask_text(text) == text.replace("123456789012", "MASKED_ACCOUNT_1")
 
 
 def test_email_is_masked_before_names_inside_it() -> None:
     # IAM 사용자 이름이 메일 주소의 일부여도 주소 전체가 하나의 자리표시자가 된다
-    masker = Masker(["alice"], personal=True)
+    masker = Masker(["alice"], personal=True, identifiers=AwsIdentifiers())
     assert masker.mask_text("alice / alice@corp.example") == "MASKED_NAME_1 / MASKED_EMAIL_1"
 
 
 def test_dictionary_terms_include_two_letter_korean_names() -> None:
-    masker = Masker(terms=["홍길동", "이산", "보안운영팀", "x"], personal=True)
+    masker = Masker(
+        terms=["홍길동", "이산", "보안운영팀", "x"], personal=True, identifiers=AwsIdentifiers()
+    )
     masked = masker.mask_text("홍길동님(보안운영팀), 이산: 퇴사")
     # 긴 것부터 바꾸므로 번호는 길이 순이다
     assert masked == "MASKED_TERM_2님(MASKED_TERM_1), MASKED_TERM_3: 퇴사"
@@ -440,7 +443,7 @@ def test_dictionary_terms_include_two_letter_korean_names() -> None:
 
 
 def test_korean_terms_are_masked_inside_file_names() -> None:
-    masker = Masker(terms=["홍길동", "ops"])
+    masker = Masker(terms=["홍길동", "ops"], identifiers=AwsIdentifiers())
     # 길이가 같으면 문자 순으로 바꾼다 ("ops" < "홍길동"). 집합 순서에 따라 번호가 바뀌지 않는다
     assert (
         masker.mask_text("홍길동_권한.xlsx, ops_team, ops")
@@ -449,20 +452,20 @@ def test_korean_terms_are_masked_inside_file_names() -> None:
 
 
 def test_longer_terms_are_replaced_first() -> None:
-    masker = Masker(terms=["김철", "김철수"])
+    masker = Masker(terms=["김철", "김철수"], identifiers=AwsIdentifiers())
     assert masker.mask_text("김철수, 김철") == "MASKED_TERM_1, MASKED_TERM_2"
     assert masker.unmask_text("MASKED_TERM_1") == "김철수"
 
 
 def test_require_clean_rejects_remaining_terms() -> None:
-    masker = Masker(terms=["홍길동"])
+    masker = Masker(terms=["홍길동"], identifiers=AwsIdentifiers())
     with pytest.raises(MaskingError, match="가리지 못한 이름"):
         masker.require_clean("홍길동", ())
     masker.require_clean(masker.mask_text("홍길동"), ())
 
 
 def test_token_counts_summarise_what_was_masked() -> None:
-    masker = Masker(terms=["홍길동"], personal=True)
+    masker = Masker(terms=["홍길동"], personal=True, identifiers=AwsIdentifiers())
     masker.mask_text("홍길동 a@b.example 010-1111-2222 c@d.example a@b.example")
     assert masker.token_counts() == {"EMAIL": 2, "PHONE": 1, "TERM": 1}
 
@@ -483,7 +486,7 @@ def test_load_terms_reports_unreadable_file(tmp_path: Path) -> None:
 
 
 def test_json_escapes_before_placeholders_are_not_partial_masks() -> None:
-    masker = Masker(["prod-web"])
+    masker = Masker(["prod-web"], identifiers=AwsIdentifiers())
     masked = masker.mask({"message": "규칙 목록:\nprod-web\t22/tcp\r\nprod-web"})
     text = json.dumps(masked, ensure_ascii=False)
     assert "\\nMASKED_NAME_1" in text and "\\tMASKED_NAME_1" not in text

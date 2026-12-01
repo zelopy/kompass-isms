@@ -10,6 +10,7 @@ from typing import Protocol
 from kompass.agent.tooling import Toolset
 from kompass.core.collect import Collector
 from kompass.core.models import ScanTarget
+from kompass.core.profile import ProviderProfile
 from kompass.core.rules.base import BaseRule
 from kompass.standards.data import MappingData
 
@@ -30,6 +31,10 @@ class Provider[S](Protocol):
     @property
     def rules(self) -> Sequence[BaseRule]:
         """룰 목록. 순서가 finding 순서다."""
+        ...
+
+    def profile(self) -> ProviderProfile:
+        """공용 코드가 쓰는 공급자 정보 (룰 제목, 식별자 체계)."""
         ...
 
     def mappings(self) -> MappingData:

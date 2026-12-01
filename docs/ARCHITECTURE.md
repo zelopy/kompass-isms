@@ -27,10 +27,12 @@ kompass-isms/
 │   │   ├── rules/
 │   │   │   ├── base.py      # BaseRule, 수집 오류 조회, 날짜 파싱
 │   │   │   └── engine.py    # 룰 실행기 (실행할 룰은 호출하는 쪽이 넘김)
-│   │   ├── collect.py       # Collector 인터페이스
+│   │   ├── collect.py       # Collector 인터페이스, 수집 실패 3분류(FailureLog·ErrorClassifier)
+│   │   ├── errors.py        # SessionError (세션 전체를 쓸 수 없음)
 │   │   ├── guard.py         # ReadOnlyViolation (모든 공급자 가드가 같은 예외를 냄)
 │   │   ├── snapshots.py     # 점검 폴더 저장·불러오기·해시 대조
-│   │   └── masking.py       # LLM 전송 전 마스킹·전송 직전 검사
+│   │   ├── masking.py       # LLM 전송 전 마스킹·전송 직전 검사, IdentifierScheme 인터페이스
+│   │   └── profile.py       # ProviderProfile: 공용 코드가 쓰는 공급자 정보 (룰 제목, 식별자 체계)
 │   ├── providers/           # 클라우드 공급자별 구현. 공급자끼리 서로 import하지 않는다 (ADR-057)
 │   │   ├── base.py          # Provider 인터페이스 (이름, collector, 룰, 조사 도구)
 │   │   ├── registry.py      # 공급자 목록, 룰 ID → 제목 (cli·pipeline만 씀)
@@ -38,6 +40,7 @@ kompass-isms/
 │   │       ├── provider.py  # AwsProvider, collector 목록
 │   │       ├── session.py   # 세션, 리전
 │   │       ├── guard.py     # 읽기 전용 가드
+│   │       ├── identifiers.py  # AWS 식별자 체계 (ARN, 리소스·고유·계정 ID, 이름 키)
 │   │       ├── tools.py     # 목적별 읽기 전용 조사 도구 (가드가 걸린 점검 세션만 사용)
 │   │       ├── cli_check.py # 해설 평가용 AWS CLI 명령 검사 (botocore 모델)
 │   │       ├── coverage.yaml  # KISA 항목별 자동화 분류 (AWS 룰 커버리지)
@@ -95,7 +98,9 @@ kompass-isms/
 
 - 공용 코드는 공급자 패키지·레지스트리와 클라우드 SDK를 import하지 않는다. 공급자 패키지끼리도 서로 import하지 않는다. 공급자를 고르는 곳은 `cli.py`, `pipeline.py`, `providers/registry.py`뿐이다. `tests/test_boundaries.py`가 함수 안·`TYPE_CHECKING`·`importlib` import까지 검사한다.
 - 공용 코드가 공급자 정보를 써야 하면 고르는 곳이 인자로 넘긴다. 룰 제목(`rule_titles`, 룰 ID → 제목)은 해설·종합 평가·추가 조사·MCP 서버·Markdown·HTML 리포터의 필수 인자다. 제목을 못 찾으면 룰 ID나 빈 문자열로 대체하는 코드라서, 기본값을 두면 연결을 빠뜨려도 오류 없이 제목만 사라진다.
-- 남은 위반은 `core/snapshots.py`가 AWS `ScanContext`를 쓰는 것 하나이며 스키마 v2(4단계)에서 해소한다. 마스킹 패턴은 아직 공급자별로 나뉘지 않았다. 진행 상황은 `docs/PLAN.md`의 "클라우드 공급자별 구조 전환"을 따른다.
+- 공용 코드가 공급자 정보(룰 제목, 마스킹 식별자 체계)를 써야 하면 고르는 곳이 판정 결과의 공급자로 `ProviderProfile`을 만들어 넘긴다. 기본값은 없다: 빠뜨리면 룰 제목이 조용히 사라지거나 식별자가 가려지지 않을 수 있다.
+- 공급자마다 읽기 전용 가드 계약 사례가 있어야 한다 (`tests/providers/test_guard_contract.py`). 쓰기 API는 공용 `ReadOnlyViolation`으로 막히고, 허용한 조회는 가드를 통과해야 한다.
+- 진행 상황은 `docs/PLAN.md`의 "클라우드 공급자별 구조 전환"을 따른다.
 
 ## 핵심 모델
 
@@ -204,7 +209,7 @@ class Rule(Protocol):
     def evaluate(self, snapshot: Snapshot, settings: Settings) -> list[Finding]: ...  # core/rules/base.py BaseRule
 ```
 
-- collector는 AWS 호출을 `providers/aws/collectors/base.py`의 `CallRecorder`로 감싼다.
+- collector는 AWS 호출을 `providers/aws/collectors/base.py`의 `CallRecorder`로 감싼다. 실패를 아래 세 가지로 나눈 뒤의 처리는 공용 `FailureLog`(`core/collect.py`)가 하고, AWS 예외를 어디에 넣을지는 `AwsErrorClassifier`가 정한다.
   - 정상 응답은 데이터로, collector가 지정한 "설정 없음" 오류 코드(예: `NoSuchBucketPolicy`, 비밀번호 정책 `NoSuchEntity`)는 `Absent`로 받아 데이터로 기록한다.
   - 그 외 실패(권한 오류, 연결 실패, 호출 제한)는 `CollectError`(operation, region, error_code, message, resource)로 스냅샷 `errors`에 남긴다. 리소스 단위 호출이면 `resource`에 대상(버킷 이름 등)을 적어 그 리소스만 ERROR로 판정할 수 있게 한다.
   - 페이지 조회가 중간에 실패하면 받은 페이지도 버리고 실패로 기록한다. 목록 일부만 보고 "리소스 없음"으로 판정하지 않기 위해서다.
@@ -327,7 +332,7 @@ items:
 
 ## Interpreter (LLM 해설)
 
-1. finding을 마스킹한다 (`masking.py`, 치환 테이블은 `Masker` 인스턴스 안에만 있고 저장·전송하지 않는다). 이름은 보고서 전체 finding에서 모으고, dict 키도 마스킹한다. 보내기 직전에 원본 리소스 값·일부만 가려진 값·남은 이름이 있으면 그 룰은 보내지 않는다 (ADR-032).
+1. finding을 마스킹한다 (`core/masking.py`, 치환 테이블은 `Masker` 인스턴스 안에만 있고 저장·전송하지 않는다). 공급자 식별자(AWS ARN·리소스 ID·계정 ID)는 공급자의 식별자 체계(`providers/aws/identifiers.py`)가 알아보고, 치환 순서·이름·IP·개인정보는 공용이다. 이름은 보고서 전체 finding에서 모으고, dict 키도 마스킹한다. 보내기 직전에 원본 리소스 값·일부만 가려진 값·남은 이름이 있으면 그 룰은 보내지 않는다 (ADR-032).
    - ARN은 서비스·리소스 종류(첫 구간)만 남기고 계정과 경로 구간을 모두 바꾼다 (`arn:aws:iam::MASKED_ACCOUNT_1:user/MASKED_NAME_1`). S3 ARN은 전부 바꾼다. 리소스 ID는 종류를 남긴다 (`MASKED_SG_1`). IAM 고유 ID·액세스 키 ID도 바꾼다.
    - AWS 관리형 ARN(계정 `aws`)과 `0.0.0.0/0`, `::/0`은 판정의 의미이므로 남긴다.
 2. 매핑된 항목코드로 원문 색인(`sources.py`, `knowledge/index.json`)에서 원문을 꺼낸다 (ADR-029). 색인은 `uv run python scripts/build_source_index.py`로 만들며, 원문 PDF의 SHA-256이 `knowledge/SOURCES.md` 기록과 다르면 만들지 않는다.

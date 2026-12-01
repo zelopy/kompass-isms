@@ -5,15 +5,15 @@ from pathlib import Path
 
 from kompass.core.models import Status
 from kompass.providers.aws.demo import DEMO_ACCOUNT, DEMO_PATH, demo_report
-from kompass.providers.registry import rule_titles
+from kompass.providers.aws.provider import aws_profile
 from kompass.reporters.html_reporter import extract_payload, render_html
 
 ROOT = Path(__file__).resolve().parents[3]
 
 
 def test_demo_report_is_deterministic() -> None:
-    assert render_html(demo_report(), rule_titles=rule_titles()) == render_html(
-        demo_report(), rule_titles=rule_titles()
+    assert render_html(demo_report(), profile=aws_profile()) == render_html(
+        demo_report(), profile=aws_profile()
     )
 
 
@@ -23,7 +23,7 @@ def test_demo_uses_example_account_only() -> None:
     assert set(
         re.findall(
             r"(?<![0-9A-Za-z])\d{12}(?![0-9A-Za-z])",
-            render_html(demo_report(), rule_titles=rule_titles()),
+            render_html(demo_report(), profile=aws_profile()),
         )
     ) == {DEMO_ACCOUNT}
 
@@ -58,7 +58,7 @@ def test_demo_explanations_point_at_demo_findings() -> None:
 
 def test_demo_is_up_to_date() -> None:
     committed = (ROOT / DEMO_PATH).read_text(encoding="utf-8")
-    assert committed == render_html(demo_report(), rule_titles=rule_titles()), (
+    assert committed == render_html(demo_report(), profile=aws_profile()), (
         "docs/demo/index.html이 현재 리포터 출력과 다름. "
         "`uv run python scripts/build_demo.py`로 다시 생성 필요"
     )

@@ -5,7 +5,7 @@ CLI는 이 모듈을 호출하기만 한다. 공급자는 호출하는 쪽이 �
 """
 
 import os
-from collections.abc import Callable, Mapping, Sequence
+from collections.abc import Callable, Sequence
 from dataclasses import dataclass
 from datetime import UTC, datetime
 from importlib.metadata import version
@@ -25,6 +25,7 @@ from kompass.core.models import (
     Snapshot,
     Status,
 )
+from kompass.core.profile import ProviderProfile
 from kompass.core.rules.engine import evaluate
 from kompass.core.snapshots import SNAPSHOTS_DIR, SnapshotStore, Target, load_scan
 from kompass.providers.base import Provider
@@ -49,8 +50,8 @@ ARTIFACTS: dict[str, tuple[str, str]] = {
     "evidence_preview": (EVIDENCE_REVIEWS_DIR, ".evidence-preview.md"),
 }
 
-# 보고서 형식 → (파일 확장자, 렌더러). 렌더러는 보고서와 룰 ID → 제목을 받는다
-Renderer = Callable[[AuditReport, Mapping[str, str]], str | bytes]
+# 보고서 형식 → (파일 확장자, 렌더러). 렌더러는 보고서와 공급자 정보(룰 제목 등)를 받는다
+Renderer = Callable[[AuditReport, ProviderProfile], str | bytes]
 REPORT_FORMATS: dict[str, tuple[str, Renderer]] = {
     "md": (".md", render_markdown),
     "xlsx": (".xlsx", lambda report, _titles: render_xlsx(report)),
@@ -204,7 +205,7 @@ def write_reports(
     report: AuditReport,
     formats: Sequence[str],
     out_dir: Path,
-    rule_titles: Mapping[str, str],
+    profile: ProviderProfile,
 ) -> list[Path]:
     unknown = [f for f in formats if f not in REPORT_FORMATS]
     if unknown:
@@ -214,7 +215,7 @@ def write_reports(
     for name in dict.fromkeys(formats):
         suffix, render = REPORT_FORMATS[name]
         path = out_dir / f"{report.scan.scan_id}{suffix}"
-        content = render(report, rule_titles)
+        content = render(report, profile)
         temp = path.with_name(path.name + ".tmp")
         if isinstance(content, bytes):
             temp.write_bytes(content)

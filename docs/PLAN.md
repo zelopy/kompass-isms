@@ -187,7 +187,11 @@
     - [x] 자동화 분류는 `providers/aws/coverage.yaml`, 룰 매핑·증적 요청은 문구 그대로 `providers/aws/`로. 증적 요청의 공통분 분리는 두 번째 공급자를 더할 때 (사용자 결정)
     - [x] `Provider.mappings()`, 보고서 집계는 점검한 공급자의 매핑으로. 출력 비교: 매핑 데이터 해시만 다름
     - COVERAGE.md는 지금 AWS 표 하나다. 공급자별 표는 두 번째 공급자를 더할 때 만든다
-  - [ ] 공용 부품 추출: 수집 오류 분류기, 마스킹 식별자 체계, 가드 계약 테스트
+  - [x] 공용 부품 추출: 수집 오류 분류기, 마스킹 식별자 체계, 가드 계약 테스트 (2026-12-01)
+    - [x] 수집 실패 3분류 `FailureLog`·`ErrorClassifier`, `SessionError`를 `core`로. AWS는 `AwsErrorClassifier`
+    - [x] 가드 계약 테스트: 등록된 공급자마다 사례 필수 (`tests/providers/test_guard_contract.py`)
+    - [x] 마스킹: `IdentifierScheme`, AWS 식별자 체계(`providers/aws/identifiers.py`), `ProviderProfile`(룰 제목·식별자 체계)을 공용 코드의 필수 인자로. 출력 비교 78개 파일 차이 없음(마스킹된 LLM 전송 내용 포함)
+    - GUID 공용 패턴은 지금 AWS 출력을 바꿀 수 있어 넣지 않음. 필요한 공급자(Azure)의 식별자 체계에서 정함
   - [ ] 기준값 `aws:` 아래로 이동, 예전 모양 읽기·안내, 섞이면 중단
   - [ ] ARCHITECTURE.md·RULES.md·MANUAL.md 갱신 (CLI 명령 예시 포함)
 - [ ] Azure 지원 (공급자 ADR 먼저: 의존성, 가드 방식, 1차 범위)

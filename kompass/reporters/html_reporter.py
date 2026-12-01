@@ -13,11 +13,11 @@ import base64
 import hashlib
 import json
 import re
-from collections.abc import Mapping
 from importlib.resources import files
 from typing import Any
 
 from kompass.core.models import AuditReport
+from kompass.core.profile import ProviderProfile
 from kompass.reporters._format import (
     DISCLAIMER,
     EVIDENCE_NOTICE,
@@ -57,7 +57,7 @@ def _sha256(text: str) -> str:
     return "'sha256-" + base64.b64encode(digest).decode("ascii") + "'"
 
 
-def build_payload(report: AuditReport, rule_titles: Mapping[str, str]) -> dict[str, Any]:
+def build_payload(report: AuditReport, profile: ProviderProfile) -> dict[str, Any]:
     """뷰어가 읽는 데이터. `report`는 JSON 보고서와 같고, 라벨은 다른 리포터와 공유한다."""
     display: dict[str, str] = {
         "started_at": kst(report.scan.started_at),
@@ -87,7 +87,7 @@ def build_payload(report: AuditReport, rule_titles: Mapping[str, str]) -> dict[s
                 "evidence_unverified": EVIDENCE_UNVERIFIED,
             },
         },
-        "rules": dict(rule_titles),
+        "rules": dict(profile.rule_titles),
         "display": display,
     }
 
@@ -99,7 +99,7 @@ def _escape_json(payload: dict[str, Any]) -> str:
     return text
 
 
-def render_html(report: AuditReport, rule_titles: Mapping[str, str]) -> str:
+def render_html(report: AuditReport, profile: ProviderProfile) -> str:
     script = _asset("viewer.js")
     style = _asset("viewer.css")
     csp = "; ".join(
@@ -118,7 +118,7 @@ def render_html(report: AuditReport, rule_titles: Mapping[str, str]) -> str:
         .replace("{{CSP}}", csp)
         .replace("{{STYLE}}", style)
         .replace("{{SCRIPT}}", script)
-        .replace("{{DATA}}", _escape_json(build_payload(report, rule_titles)))
+        .replace("{{DATA}}", _escape_json(build_payload(report, profile)))
     )
 
 

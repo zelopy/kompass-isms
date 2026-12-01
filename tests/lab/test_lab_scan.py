@@ -20,7 +20,7 @@ from kompass.config import Settings
 from kompass.core.models import Finding, Snapshot
 from kompass.pipeline import collect, evaluate_scan
 from kompass.core.snapshots import SnapshotStore, load_scan
-from kompass.providers.registry import AWS, rule_titles
+from kompass.providers.registry import AWS
 
 LAB = Path(__file__).parents[2] / "lab"
 EXPECTED = LAB / "expected.yaml"

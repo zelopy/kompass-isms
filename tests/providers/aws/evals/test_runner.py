@@ -22,7 +22,7 @@ from kompass.providers.aws.evals.runner import (
     summarize,
     write_state,
 )
-from kompass.providers.registry import rule_titles
+from kompass.providers.aws.provider import aws_profile
 
 EVAL_DIR = Path(__file__).parents[4] / "evals" / "explain"
 GOLDEN = load_golden(EVAL_DIR / "golden.yaml")
@@ -50,7 +50,7 @@ def test_oracle_run_writes_results_traces_and_summary(tmp_path: Path, lookup: So
         GOLDEN,
         config,
         "sha",
-        rule_titles=rule_titles(),
+        profile=aws_profile(),
         cli=AwsCliChecker(),
     )
     rows = _rows(variant / "results.jsonl")
@@ -76,7 +76,7 @@ def test_resume_skips_finished_attempts(tmp_path: Path, lookup: SourceLookup) ->
         GOLDEN,
         config,
         "sha",
-        rule_titles=rule_titles(),
+        profile=aws_profile(),
         cli=AwsCliChecker(),
     )
     calls: list[str] = []
@@ -95,7 +95,7 @@ def test_resume_skips_finished_attempts(tmp_path: Path, lookup: SourceLookup) ->
         GOLDEN,
         config,
         "sha",
-        rule_titles=rule_titles(),
+        profile=aws_profile(),
         cli=AwsCliChecker(),
     )
     assert calls == []
@@ -116,7 +116,7 @@ def test_api_errors_go_to_errors_file_not_zero_scores(tmp_path: Path, lookup: So
         GOLDEN,
         RunConfig(tmp_path, reps=1),
         "sha",
-        rule_titles=rule_titles(),
+        profile=aws_profile(),
         cli=AwsCliChecker(),
     )
     assert not (variant / "results.jsonl").exists()
@@ -151,12 +151,12 @@ def test_regrade_replays_traces_without_calling_the_model(
         GOLDEN,
         RunConfig(tmp_path, reps=1),
         "old",
-        rule_titles=rule_titles(),
+        profile=aws_profile(),
         cli=AwsCliChecker(),
     )
     before = _rows(variant / "results.jsonl")
     assert regrade(
-        variant, CASES, lookup, GOLDEN, "new", rule_titles=rule_titles(), cli=AwsCliChecker()
+        variant, CASES, lookup, GOLDEN, "new", profile=aws_profile(), cli=AwsCliChecker()
     ) == len(CASES)
     after = _rows(variant / "results.jsonl")
     assert [r["grade"] for r in after] == [r["grade"] for r in before]
@@ -178,7 +178,7 @@ def test_request_timeouts_are_classified(tmp_path: Path, lookup: SourceLookup) -
         GOLDEN,
         RunConfig(tmp_path, reps=1),
         "sha",
-        rule_titles=rule_titles(),
+        profile=aws_profile(),
         cli=AwsCliChecker(),
     )
     [error] = _rows(variant / "errors.jsonl")

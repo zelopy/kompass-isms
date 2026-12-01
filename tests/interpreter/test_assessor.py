@@ -6,7 +6,7 @@ from kompass.core.models import ActionStep, RiskAssessmentDraft, RiskScenario
 from kompass.interpreter.assessor import prepare_assessment
 from kompass.interpreter.explainer import explain_report, report_names
 from kompass.interpreter.llm import LLMError
-from kompass.providers.registry import rule_titles
+from kompass.providers.aws.provider import aws_profile
 from tests.interpreter.fakes import FakeProvider, good_assessment
 from tests.interpreter.test_explainer import LOOKUP, REPORT, SG, USER_ARN, _good
 from tests.reporters.sample import ACCOUNT
@@ -14,9 +14,7 @@ from tests.reporters.sample import ACCOUNT
 
 def _run(assessor: Any) -> Any:
     provider = FakeProvider(_good, assessor)
-    return explain_report(
-        REPORT, provider, LOOKUP, effort="high", rule_titles=rule_titles()
-    ), provider
+    return explain_report(REPORT, provider, LOOKUP, effort="high", profile=aws_profile()), provider
 
 
 def test_prompt_has_rules_findings_and_summaries_masked() -> None:
@@ -72,16 +70,18 @@ def test_assessment_failure_is_recorded_not_raised() -> None:
 def test_no_assessment_when_disabled_or_nothing_explained() -> None:
     provider = FakeProvider(_good)
     result = explain_report(
-        REPORT, provider, LOOKUP, effort="high", assess=False, rule_titles=rule_titles()
+        REPORT, provider, LOOKUP, effort="high", assess=False, profile=aws_profile()
     )
     assert result.assessment is None and provider.assessment_calls == []
     failing = FakeProvider(lambda payload, attempt: LLMError("x"))
-    result = explain_report(REPORT, failing, LOOKUP, effort="high", rule_titles=rule_titles())
+    result = explain_report(REPORT, failing, LOOKUP, effort="high", profile=aws_profile())
     assert result.assessment is None and failing.assessment_calls == []
 
 
 def test_prepare_counts_rules_without_explanations() -> None:
-    prepared = prepare_assessment(REPORT, [], report_names(REPORT), rule_titles=rule_titles())
+    prepared = prepare_assessment(
+        REPORT, [], report_names(REPORT, aws_profile()), profile=aws_profile()
+    )
     assert prepared.rule_ids == ("IAM-003", "SG-001")
     assert '"summary": null' in prepared.prompt
 
@@ -91,7 +91,7 @@ def test_reassess_keeps_explanations_and_adds_usage() -> None:
 
     first, _ = _run(lambda payload, attempt: LLMError("일시 오류"))
     assert first.assessment is None
-    result = reassess_report(REPORT, first, FakeProvider(_good), rule_titles=rule_titles())
+    result = reassess_report(REPORT, first, FakeProvider(_good), profile=aws_profile())
     assert result.explanations == first.explanations
     assert result.assessment is not None and result.assessment_failure is None
     assert result.usage.input_tokens == first.usage.input_tokens + 100

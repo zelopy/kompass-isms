@@ -18,7 +18,7 @@ from kompass.core.models import (
 from kompass.interpreter.explainer import estimate_explanation, explain_report, select_groups
 from kompass.interpreter.llm import LLMError
 from kompass.interpreter.sources import SourceLookup
-from kompass.providers.registry import rule_titles
+from kompass.providers.aws.provider import aws_profile
 from tests.interpreter.fakes import FakeProvider, payload_of
 from tests.reporters.sample import ACCOUNT, finding, sample_report
 
@@ -99,7 +99,7 @@ def test_groups_only_findings_needing_action_by_rule() -> None:
 
 def test_prompt_contains_no_raw_identifiers() -> None:
     provider = FakeProvider(_good)
-    explain_report(REPORT, provider, LOOKUP, effort="high", rule_titles=rule_titles())
+    explain_report(REPORT, provider, LOOKUP, effort="high", profile=aws_profile())
     sent = "\n".join(system + prompt for system, prompt in provider.calls)
     for raw in (ACCOUNT, SG, "alice-admin", "prod-bastion", USER_ARN):
         assert raw not in sent
@@ -108,7 +108,7 @@ def test_prompt_contains_no_raw_identifiers() -> None:
 
 def test_prompt_includes_mapped_source_text() -> None:
     provider = FakeProvider(_good)
-    explain_report(REPORT, provider, LOOKUP, effort="high", rule_titles=rule_titles())
+    explain_report(REPORT, provider, LOOKUP, effort="high", profile=aws_profile())
     sg_payload = next(payload_of(p) for _, p in provider.calls if "SG-001" in p)
     codes = {(s["scheme"], s["code"]) for s in sg_payload["sources"]}
     assert ("kisa", "CA-09") in codes and ("isms_p", "2.6.1") in codes
@@ -121,7 +121,7 @@ def test_prompt_includes_mapped_source_text() -> None:
 
 def test_verified_explanation_is_unmasked() -> None:
     result = explain_report(
-        REPORT, FakeProvider(_good), LOOKUP, effort="high", rule_titles=rule_titles()
+        REPORT, FakeProvider(_good), LOOKUP, effort="high", profile=aws_profile()
     )
     sg = next(e for e in result.explanations if e.rule_id == "SG-001")
     assert sg.verified and sg.problems == () and sg.attempts == 1
@@ -143,7 +143,7 @@ def test_bad_quote_is_retried_once_with_feedback() -> None:
         return _good(payload, attempt)
 
     provider = FakeProvider(responder)
-    result = explain_report(REPORT, provider, LOOKUP, effort="high", rule_titles=rule_titles())
+    result = explain_report(REPORT, provider, LOOKUP, effort="high", profile=aws_profile())
     sg = next(e for e in result.explanations if e.rule_id == "SG-001")
     assert sg.verified and sg.attempts == 2
     retry_prompt = [p for _, p in provider.calls if "SG-001" in p][1]
@@ -155,7 +155,7 @@ def test_still_invalid_after_retry_is_marked_unverified() -> None:
         return _draft(payload, [Citation(scheme="kisa", code="CA-05", quote=CA09_QUOTE)])
 
     result = explain_report(
-        REPORT, FakeProvider(responder), LOOKUP, effort="high", rule_titles=rule_titles()
+        REPORT, FakeProvider(responder), LOOKUP, effort="high", profile=aws_profile()
     )
     sg = next(e for e in result.explanations if e.rule_id == "SG-001")
     assert not sg.verified and sg.attempts == 2
@@ -168,7 +168,7 @@ def test_missing_citation_is_a_problem() -> None:
         FakeProvider(lambda payload, _: _draft(payload, [])),
         LOOKUP,
         effort="high",
-        rule_titles=rule_titles(),
+        profile=aws_profile(),
     )
     assert all(not e.verified for e in result.explanations)
     assert all(any("인용이 없음" in p for p in e.problems) for e in result.explanations)
@@ -181,7 +181,7 @@ def test_invented_placeholder_is_a_problem() -> None:
         return RuleExplanationDraft.model_validate(data)
 
     result = explain_report(
-        REPORT, FakeProvider(responder), LOOKUP, effort="high", rule_titles=rule_titles()
+        REPORT, FakeProvider(responder), LOOKUP, effort="high", profile=aws_profile()
     )
     sg = next(e for e in result.explanations if e.rule_id == "SG-001")
     assert not sg.verified
@@ -195,7 +195,7 @@ def test_unknown_finding_key_is_a_problem() -> None:
         return RuleExplanationDraft.model_validate(data)
 
     result = explain_report(
-        REPORT, FakeProvider(responder), LOOKUP, effort="high", rule_titles=rule_titles()
+        REPORT, FakeProvider(responder), LOOKUP, effort="high", profile=aws_profile()
     )
     assert all(any("X:-:y" in p for p in e.problems) for e in result.explanations)
 
@@ -210,7 +210,7 @@ def test_llm_error_for_one_rule_does_not_stop_others() -> None:
         return _good(payload, attempt)
 
     result = explain_report(
-        REPORT, FakeProvider(responder), LOOKUP, effort="high", rule_titles=rule_titles()
+        REPORT, FakeProvider(responder), LOOKUP, effort="high", profile=aws_profile()
     )
     assert [e.rule_id for e in result.explanations] == ["SG-001"]
     [failure] = result.failures
@@ -220,7 +220,7 @@ def test_llm_error_for_one_rule_does_not_stop_others() -> None:
 
 def test_report_metadata_and_usage() -> None:
     result = explain_report(
-        REPORT, FakeProvider(_good), LOOKUP, effort="high", rule_titles=rule_titles()
+        REPORT, FakeProvider(_good), LOOKUP, effort="high", profile=aws_profile()
     )
     assert (
         result.scan_id == REPORT.scan.scan_id
@@ -237,7 +237,7 @@ def test_report_metadata_and_usage() -> None:
 
 def test_findings_are_not_modified() -> None:
     before = REPORT.model_dump()
-    explain_report(REPORT, FakeProvider(_good), LOOKUP, effort="high", rule_titles=rule_titles())
+    explain_report(REPORT, FakeProvider(_good), LOOKUP, effort="high", profile=aws_profile())
     assert REPORT.model_dump() == before
 
 
@@ -249,7 +249,7 @@ def test_progress_callback() -> None:
         LOOKUP,
         effort="high",
         on_progress=seen.append,
-        rule_titles=rule_titles(),
+        profile=aws_profile(),
     )
     assert seen == ["IAM-003", "SG-001", "종합 평가"]
 
@@ -260,7 +260,7 @@ def test_progress_callback() -> None:
 def test_estimate_counts_input_and_assumes_output() -> None:
     provider = FakeProvider(_good)
     estimate = estimate_explanation(
-        REPORT, provider, LOOKUP, output_tokens_per_rule=3000, rule_titles=rule_titles()
+        REPORT, provider, LOOKUP, output_tokens_per_rule=3000, profile=aws_profile()
     )
     assert estimate.rules == 2 and estimate.findings == 2
     assert estimate.input_tokens == 3000 + 2 * 250  # 룰 2개 + 종합 평가 1회 (요약 분량 포함)
@@ -271,7 +271,7 @@ def test_estimate_counts_input_and_assumes_output() -> None:
 def test_no_findings_needing_action() -> None:
     report = sample_report(finding("CT-001", Status.PASS))
     result = explain_report(
-        report, FakeProvider(_good), LOOKUP, effort="high", rule_titles=rule_titles()
+        report, FakeProvider(_good), LOOKUP, effort="high", profile=aws_profile()
     )
     assert result.explanations == () and result.failures == ()
 
@@ -297,7 +297,7 @@ def test_unmaskable_resource_is_not_sent() -> None:
         finding("S3-004", Status.FAIL, "ab", "ap-northeast-2", "암호화 없음: ab")
     )
     provider = FakeProvider(_good)
-    result = explain_report(report, provider, LOOKUP, effort="high", rule_titles=rule_titles())
+    result = explain_report(report, provider, LOOKUP, effort="high", profile=aws_profile())
     assert provider.calls == []
     [failure] = result.failures
     assert "마스킹 검증 실패" in failure.error and "ab" not in failure.error.split("(")[0]
@@ -312,14 +312,14 @@ def test_names_from_findings_outside_the_group_are_masked() -> None:
                 {"target_prefix": f"s3-access/{private_bucket}/"}),
     )  # fmt: skip
     provider = FakeProvider(lambda payload, attempt: _draft(payload, []))
-    explain_report(report, provider, LOOKUP, effort="high", rule_titles=rule_titles())
+    explain_report(report, provider, LOOKUP, effort="high", profile=aws_profile())
     [(_, prompt), *_] = provider.calls
     assert log_bucket not in prompt and private_bucket not in prompt
 
 
 def test_estimate_reports_blocked_rules() -> None:
     report = sample_report(finding("S3-004", Status.FAIL, "ab", "ap-northeast-2"))
-    estimate = estimate_explanation(report, FakeProvider(_good), LOOKUP, rule_titles=rule_titles())
+    estimate = estimate_explanation(report, FakeProvider(_good), LOOKUP, profile=aws_profile())
     assert estimate.blocked == ("S3-004",) and estimate.rules == 0
 
 
@@ -344,7 +344,7 @@ def test_boilerplate_citation_is_a_problem() -> None:
         FakeProvider(responder),
         SourceLookup(index),
         effort="high",
-        rule_titles=rule_titles(),
+        profile=aws_profile(),
     )
     [explanation] = result.explanations
     assert not explanation.verified
