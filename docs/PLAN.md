@@ -158,7 +158,7 @@
   - [x] 매뉴얼 보강: uv 설치·PATH·사내망 인증서, AWS 설정 파일 작성(Windows), 역할 프로필 콘솔 설명, 연결 확인, 문제 해결
   - [x] AWS 설정 파일 형식 오류(`ConfigParseError`)를 세션 오류 안내 메시지로 처리
   - [x] CT-002: 추적 버킷이 없으면(`NoSuchBucket`) FAIL, 추적·로깅 상태 증적, ERROR 메시지에 오류 코드 (ADR-056)
-- [ ] 클라우드 공급자별 구조 전환 (ADR-057). 2~3은 출력이 바이트 단위로 같음, 4~6은 저장 형식·경로·CLI 모양만 바뀌고 판정 결과와 기존 파일·명령·설정 호환 유지
+- [x] 클라우드 공급자별 구조 전환 (ADR-057, 2026-11-30~12-01). 2~3은 출력이 바이트 단위로 같음, 4~6은 저장 형식·경로·CLI 모양만 바뀌고 판정 결과와 기존 파일·명령·설정 호환 유지
   - [x] 결합 지점 검토와 구조 결정 (2026-11-30, ADR-057)
   - [x] CLAUDE.md 갱신: 원칙 2·5 공급자 일반화, 공급자 경계 규칙 (2026-11-30, 사용자 확인)
   - [x] 이동만 하는 커밋: AWS 코드 → `providers/aws/`, 공용 코드 → `core/`·`standards/`, import 경로만 수정 (2026-11-30). CLAUDE.md·ARCHITECTURE.md·RULES.md 경로 갱신. 파일을 쪼개지 않았으므로 레지스트리(룰 목록+실행기), `collectors/base.py`, 마스킹 패턴, `config.py`는 통째로 옮기거나 그대로 둠. 데모는 매핑 파일 주석 경로가 바뀌어 `mapping_digest`만 달라짐
@@ -193,7 +193,7 @@
     - [x] 마스킹: `IdentifierScheme`, AWS 식별자 체계(`providers/aws/identifiers.py`), `ProviderProfile`(룰 제목·식별자 체계)을 공용 코드의 필수 인자로. 출력 비교 78개 파일 차이 없음(마스킹된 LLM 전송 내용 포함)
     - GUID 공용 패턴은 지금 AWS 출력을 바꿀 수 있어 넣지 않음. 필요한 공급자(Azure)의 식별자 체계에서 정함
   - [x] 기준값 `aws:` 아래로 이동, 예전 모양 읽기·안내, 섞이면 중단 (2026-12-01). AWS 기준값은 `providers/aws/settings.py`, 룰은 `BaseRule[AwsSettings]`. 판정 결과의 기준값 모양은 그대로. MANUAL 부록 B·RULES.md·COVERAGE.md 키에 `aws.` 접두어
-  - [ ] ARCHITECTURE.md·RULES.md·MANUAL.md 갱신 (CLI 명령 예시 포함)
+  - [x] ARCHITECTURE.md·RULES.md·MANUAL.md 갱신 (CLI 명령 예시 포함) (2026-12-01). 단계마다 고친 뒤 최종 점검: ARCHITECTURE 계층도·모델 정의·AWS 전용 절 표시, "공급자 추가" 절(새 공급자가 갖출 것), README 공급자 구조 소개, CLAUDE.md 모델 위치 규칙
 - [ ] Azure 지원 (공급자 ADR 먼저: 의존성, 가드 방식, 1차 범위)
   - [ ] 문구·`Remediation.commands` 일반화 (Azure 해설이 필요할 때, 평가셋 재실행)
 - [ ] 다른 기준 추가 (CSAP 등)
