@@ -43,6 +43,7 @@ from kompass.agent.mcp_server import (
 )
 from kompass.agent.toolbox import DEFAULT_MAX_CALLS
 from kompass.config import ConfigError, LlmSettings, Settings, load_settings
+from kompass.core.errors import SessionError
 from kompass.core.guard import ReadOnlyViolation
 from kompass.core.masking import MaskingError, load_terms
 from kompass.core.models import AuditReport, EvaluationReport, Snapshot, Status
@@ -94,7 +95,7 @@ from kompass.providers.aws.cli import (
     RegionsOption,
     open_session,
 )
-from kompass.providers.aws.session import ScanContext, SessionError
+from kompass.providers.aws.session import ScanContext
 from kompass.providers.registry import AWS, UnknownProviderError, provider_for, rule_titles
 from kompass.reporters._format import evidence_summary
 

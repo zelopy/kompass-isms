@@ -34,13 +34,10 @@ from botocore.exceptions import (
     ProfileNotFound,
 )
 
+from kompass.core.errors import SessionError as SessionError
 from kompass.providers.aws.guard import read_only_session
 
 _NOT_ENABLED_OPT_IN_STATUS = "not-opted-in"
-
-
-class SessionError(Exception):
-    """점검을 시작할 수 없는 세션 단계 실패."""
 
 
 @dataclass(frozen=True)
