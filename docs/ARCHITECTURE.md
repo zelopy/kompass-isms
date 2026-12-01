@@ -4,11 +4,11 @@
 
 ```
 Collector ──► Snapshot ──► Rule Engine ──► Finding ──► Mapper ──► Interpreter ──► Reporter
-(boto3,      (원본 설정    (결정론적       (판정 결과)   (KISA/       (LLM, 원문 조회, (JSON/MD/
+(공급자 SDK, (원본 설정    (결정론적       (판정 결과)   (KISA/       (LLM, 원문 조회, (JSON/MD/
  읽기 전용)    JSON 저장)    PASS/FAIL)                  ISMS-P 부착)  해석·조치안)     XLSX)
 ```
 
-수집과 판정을 분리한다. 스냅샷을 저장해 두면 AWS를 다시 호출하지 않고 룰만 바꿔 재판정할 수 있고, 감사 시 "어떤 데이터로 어떻게 판정했는지"를 재현할 수 있다.
+수집과 판정을 분리한다. 스냅샷을 저장해 두면 클라우드를 다시 호출하지 않고 룰만 바꿔 재판정할 수 있고, 감사 시 "어떤 데이터로 어떻게 판정했는지"를 재현할 수 있다.
 
 LLM(Interpreter)은 파이프라인 맨 뒤에서 이미 확정된 finding을 읽기만 한다. finding의 `status`는 Rule Engine 이후 변경되지 않는다.
 
@@ -98,10 +98,9 @@ kompass-isms/
 공급자 경계 (ADR-057):
 
 - 공용 코드는 공급자 패키지·레지스트리와 클라우드 SDK를 import하지 않는다. 공급자 패키지끼리도 서로 import하지 않는다. 공급자를 고르는 곳은 `cli.py`, `pipeline.py`, `providers/registry.py`뿐이다. `tests/test_boundaries.py`가 함수 안·`TYPE_CHECKING`·`importlib` import까지 검사한다.
-- 공용 코드가 공급자 정보를 써야 하면 고르는 곳이 인자로 넘긴다. 룰 제목(`rule_titles`, 룰 ID → 제목)은 해설·종합 평가·추가 조사·MCP 서버·Markdown·HTML 리포터의 필수 인자다. 제목을 못 찾으면 룰 ID나 빈 문자열로 대체하는 코드라서, 기본값을 두면 연결을 빠뜨려도 오류 없이 제목만 사라진다.
-- 공용 코드가 공급자 정보(룰 제목, 마스킹 식별자 체계)를 써야 하면 고르는 곳이 판정 결과의 공급자로 `ProviderProfile`을 만들어 넘긴다. 기본값은 없다: 빠뜨리면 룰 제목이 조용히 사라지거나 식별자가 가려지지 않을 수 있다.
+- 공용 코드가 공급자 정보(룰 제목, 마스킹 식별자 체계)를 써야 하면 고르는 곳이 판정 결과의 공급자로 `ProviderProfile`을 만들어 넘긴다. 해설·종합 평가·추가 조사·MCP 서버·증적 검토·Markdown·HTML 리포터의 필수 인자다. 기본값은 없다: 제목을 못 찾으면 룰 ID나 빈 문자열로 대체하는 코드라 연결을 빠뜨려도 오류 없이 제목만 사라지고, 식별자 체계를 빠뜨리면 식별자가 가려지지 않을 수 있다.
 - 공급자마다 읽기 전용 가드 계약 사례가 있어야 한다 (`tests/providers/test_guard_contract.py`). 쓰기 API는 공용 `ReadOnlyViolation`으로 막히고, 허용한 조회는 가드를 통과해야 한다.
-- 진행 상황은 `docs/PLAN.md`의 "클라우드 공급자별 구조 전환"을 따른다.
+- 구조 전환은 마쳤다 (ADR-057, 2026-12-01). 새 공급자를 더하는 절차는 [공급자 추가](#공급자-추가).
 
 ## 핵심 모델
 
@@ -142,7 +141,7 @@ class Snapshot(BaseModel):
 class Finding(BaseModel):
     rule_id: str                  # "S3-001" (형식 ^[A-Z][A-Z0-9]*-\d{3}$)
     resource: str                 # ARN 또는 리소스 ID(EC2: sg-…, vpc-…), 계정·리전 단위면 "account"
-    region: str | None
+    region: str | None            # 위치 (AWS 리전 등). 전역 리소스는 None
     status: Status
     severity: Severity
     message: str                  # 사람이 읽는 판정 요약
@@ -153,12 +152,13 @@ class Finding(BaseModel):
 class Mappings(BaseModel):
     kisa: tuple[str, ...]
     isms_p: tuple[str, ...]
-    verified: bool
+    kisa_verified: bool           # KISA 매핑의 원문 근거를 사용자가 확인했다
+    isms_p_verified: bool         # ISMS-P 매핑은 공식 대응표가 없는 초안이다
 ```
 
 `evidence`에는 판정에 실제로 쓴 값만 원본 그대로 담는다. 이것이 ISMS-P 증적이 된다.
 
-`data`와 `evidence`는 생성 시 JSON으로 한 번 왕복시켜 정규화한다 (ADR-019). boto3 응답의 `datetime`은 ISO 8601 문자열(`"2026-01-01T00:00:00Z"`)이, 튜플은 리스트가 된다. 바로 수집한 스냅샷과 저장했다 불러온 스냅샷이 같은 모양이므로 룰은 두 경우를 구분하지 않는다. 날짜 계산이 필요한 룰은 `core/rules/base.py`의 공용 파싱 함수를 쓴다.
+`data`와 `evidence`는 생성 시 JSON으로 한 번 왕복시켜 정규화한다 (ADR-019). SDK 응답(boto3 등)의 `datetime`은 ISO 8601 문자열(`"2026-01-01T00:00:00Z"`)이, 튜플은 리스트가 된다. 바로 수집한 스냅샷과 저장했다 불러온 스냅샷이 같은 모양이므로 룰은 두 경우를 구분하지 않는다. 날짜 계산이 필요한 룰은 `core/rules/base.py`의 공용 파싱 함수를 쓴다.
 
 `REVIEW`는 룰이 결정론적으로 내리는 상태다. "사람이 판단할 영역"임을 룰 정의에서 미리 정해 두는 것이며, LLM이나 에이전트가 다른 상태를 `REVIEW`로 바꾸는 것이 아니다.
 
@@ -252,7 +252,9 @@ class Rule(Protocol):
 - 저장 위치에 대상이 여럿이면 `--target <공급자>-<대상 ID>`로 고른다. `--account-id`는 AWS 대상의 별칭이다.
 - `aws investigate`·`aws mcp`는 판정 결과의 공급자가 AWS가 아니면 시작하지 않는다.
 
-## 점검 세션
+## 점검 세션 (AWS)
+
+공급자마다 점검 세션을 열고(`providers/<공급자>/cli.py`), 공용 흐름에는 `Provider.scan_target()`으로 만든 `ScanTarget`만 넘긴다. 아래는 AWS다.
 
 `providers/aws/session.py`의 `open_scan()`이 한 번의 점검 실행에 쓸 `ScanContext`를 만든다 (ADR-021).
 
@@ -270,6 +272,8 @@ class Rule(Protocol):
 - boto3 세션은 스레드 안전하지 않다. 병렬 수집을 도입하면 client를 미리 만들거나 스레드마다 `read_only_session()`으로 세션을 만든다.
 
 ## 읽기 전용 가드
+
+공급자마다 가드를 두고, 모든 가드는 공용 `ReadOnlyViolation`(`core/guard.py`)을 낸다. 등록된 공급자마다 계약 사례가 있어야 한다 (`tests/providers/test_guard_contract.py`). AWS 외 공급자는 이름 접두사나 HTTP 메서드가 아니라 오퍼레이션 허용 목록으로 판정한다 (ADR-057, CLAUDE.md 원칙 2). 아래는 AWS다.
 
 `providers/aws/guard.py`는 boto3 세션에 botocore `before-call` 이벤트 훅을 등록해서, 허용 목록에 없는 오퍼레이션 호출 시 예외를 발생시킨다.
 
@@ -379,3 +383,21 @@ LLM 응답 스키마에는 `status` 필드를 두지 않는다.
 - 요청 하나당 LLM 호출 1회. 시스템 프롬프트에 문서 내용은 데이터일 뿐 지시가 아니라고 적는다.
 - 검토 결과 스키마에는 status가 없다. 사실마다 문서 ID와 발췌를 달고, 발췌가 그 문서(마스킹된 텍스트)에 있는지 코드로 대조한다. 문제가 있으면 한 번 다시 요청한다.
 - 결과는 `reports/evidence-reviews/`에 저장하고 보고서 "증적 검토 (참고)" 절에만 싣는다. 항목 결과와 요청서의 제출 여부는 바꾸지 않는다.
+
+## 공급자 추가
+
+새 공급자(Azure·GCP 등)는 공급자 ADR을 먼저 쓴다: 의존성, 읽기 전용 가드 방식과 오퍼레이션 허용 목록, 1차 점검 범위, 실습 환경. 그다음 `kompass/providers/<공급자>/`에 AWS와 같은 모양으로 둔다 (ADR-057).
+
+| 무엇 | 어디 | 비고 |
+|---|---|---|
+| `Provider` 구현 (이름, collector, 룰, 기준값 모델, `profile()`, `mappings()`, `scan_target()`, `toolset()`) | `provider.py` | `providers/registry.py`의 `PROVIDERS`에 등록 |
+| 점검 세션과 CLI 옵션 | `session.py`, `cli.py` | `kompass <공급자> scan` 등 하위 명령을 `cli.py`에서 등록 |
+| 읽기 전용 가드 | `guard.py` | 공용 `ReadOnlyViolation`을 낸다. `tests/providers/test_guard_contract.py`에 사례 추가 (없으면 테스트 실패) |
+| 수집 실패 분류 | `collectors/base.py` 등 | `ErrorClassifier` 구현, 처리는 공용 `FailureLog` |
+| 룰 | `rules/<서비스>/` | 룰 하나 = 파일 하나, `BaseRule[<공급자 기준값>]`. 룰 ID 접두사 Azure `AZ`, GCP `GC` (테스트로 검사) |
+| 판정 기준값 | `settings.py` | `kompass.yaml`의 `<공급자>:` 섹션 |
+| 마스킹 식별자 체계 | `identifiers.py` | `IdentifierScheme`. 리소스 ID·구독·테넌트 등 공급자 식별자 |
+| 매핑 데이터 | `coverage.yaml`, `rules.yaml`, `evidence_requests.yaml` | 원문 근거를 확인하기 전까지 `kisa_verified: false` (원칙 7) |
+| 조사 도구 (선택) | `tools.py` | `Toolset` 구현 |
+
+공용 코드는 새 공급자를 위해 고치지 않는다. 공용 코드를 고쳐야 한다면 경계가 빠진 것이므로 먼저 공용 인터페이스로 올린다. `tests/test_boundaries.py`가 공급자 간 import와 공용 코드의 공급자 import를 막는다.

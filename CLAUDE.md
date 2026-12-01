@@ -61,7 +61,7 @@ uv run kompass aws scan --profile kompass-lab-audit --regions ap-northeast-2
   - 같은 위험(예: 관리 포트 전체 개방)이라도 룰은 공급자별로 따로 둔다. Azure 룰 ID는 `AZ`, GCP는 `GC`로 시작한다 (예: `AZST-001`).
 - 룰 하나 = 파일 하나 (`kompass/providers/aws/rules/s3/s3_001_account_public_access_block.py`). 룰 ID는 `docs/RULES.md`와 일치해야 한다.
 - 새 룰을 추가할 때는 **테스트를 먼저** 작성한다. 최소한 PASS 케이스, FAIL 케이스, ERROR(권한 없음) 케이스 3개.
-- 모든 모델은 pydantic으로 정의하고 `kompass/core/models.py`에 모은다.
+- 모든 모델은 pydantic으로 정의하고 `kompass/core/models.py`에 모은다. 공급자의 판정 기준값 모델만 그 공급자 패키지(`kompass/providers/<공급자>/settings.py`)에 둔다 (ADR-057).
 - 외부 호출(클라우드, LLM)은 인터페이스 뒤에 두고, 테스트에서 교체 가능하게 만든다.
 - 커밋 메시지는 Conventional Commits (`feat(rules): add S3-001 ...`).
 
