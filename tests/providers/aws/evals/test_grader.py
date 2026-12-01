@@ -25,8 +25,8 @@ from kompass.providers.aws.evals.grader import (
     style_violations,
 )
 from kompass.providers.aws.evals.providers import NullProvider, OracleProvider, RecordingProvider
+from kompass.providers.aws.provider import aws_profile
 from kompass.providers.aws.rules.registry import RULES
-from kompass.providers.registry import rule_titles
 
 EVAL_DIR = Path(__file__).parents[4] / "evals" / "explain"
 GOLDEN = load_golden(EVAL_DIR / "golden.yaml")
@@ -173,7 +173,7 @@ def _lookup() -> SourceLookup:
 def _run(case: EvalCase, provider: LLMProvider, lookup: SourceLookup) -> dict[str, float | None]:
     recorder = RecordingProvider(provider)
     result = explain_report(
-        case_report(case), recorder, lookup, effort="high", assess=False, rule_titles=rule_titles()
+        case_report(case), recorder, lookup, effort="high", assess=False, profile=aws_profile()
     )
     assert result.failures == (), result.failures
     [explanation] = result.explanations
@@ -183,7 +183,7 @@ def _run(case: EvalCase, provider: LLMProvider, lookup: SourceLookup) -> dict[st
         first_draft=recorder.attempts[0].parsed,  # type: ignore[arg-type]
         prompts=[a.prompt for a in recorder.attempts],
     )
-    return grade(outcome, GOLDEN, lookup, rule_titles=rule_titles(), cli=AwsCliChecker()).scores
+    return grade(outcome, GOLDEN, lookup, profile=aws_profile(), cli=AwsCliChecker()).scores
 
 
 def test_oracle_scores_full_marks_on_every_case() -> None:

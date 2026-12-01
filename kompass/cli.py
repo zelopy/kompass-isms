@@ -47,6 +47,7 @@ from kompass.core.errors import SessionError
 from kompass.core.guard import ReadOnlyViolation
 from kompass.core.masking import MaskingError, load_terms
 from kompass.core.models import AuditReport, EvaluationReport, Snapshot, Status
+from kompass.core.profile import ProviderProfile
 from kompass.core.snapshots import (
     IncompleteScanError,
     SnapshotIntegrityError,
@@ -96,7 +97,7 @@ from kompass.providers.aws.cli import (
     open_session,
 )
 from kompass.providers.aws.session import ScanContext
-from kompass.providers.registry import AWS, UnknownProviderError, provider_for, rule_titles
+from kompass.providers.registry import AWS, UnknownProviderError, provider_for
 from kompass.reporters._format import evidence_summary
 
 EXIT_FAIL_ON = 1
@@ -286,7 +287,7 @@ def _reports(store: SnapshotStore, findings_path: Path, formats: list[ReportForm
         if message:
             typer.echo(f"경고: {message}", err=True)
     paths = write_reports(
-        report, [f.value for f in formats], default_reports_dir(store, report), rule_titles()
+        report, [f.value for f in formats], default_reports_dir(store, report), _profile(report)
     )
     for path in paths:
         typer.echo(f"보고서: {path}")
@@ -330,6 +331,14 @@ def _findings_path(
         _abort(f"판정 결과가 없습니다: {store.root}", EXIT_SNAPSHOT)
     typer.echo(f"판정 결과: {latest}", err=err)
     return latest
+
+
+def _profile(report: AuditReport) -> ProviderProfile:
+    """판정 결과를 만든 공급자의 정보 (룰 제목, 식별자 체계). 공용 코드에 넘긴다."""
+    try:
+        return provider_for(report.scan.provider).profile()
+    except UnknownProviderError as exc:
+        _abort(str(exc), EXIT_SNAPSHOT)
 
 
 def _require_provider(findings: Path, provider: str, command: str) -> None:
@@ -509,7 +518,7 @@ def evidence_command(
         report,
         [ReportFormat.EVIDENCE.value],
         default_reports_dir(snapshot_store, report),
-        rule_titles(),
+        _profile(report),
     )
     for path in paths:
         typer.echo(f"요청서: {path}")
@@ -569,7 +578,7 @@ def explain_command(
     try:
         provider = make_provider(settings.llm)
         estimate = estimate_explanation(
-            audit, provider, lookup, assess=not no_assessment, rule_titles=rule_titles()
+            audit, provider, lookup, assess=not no_assessment, profile=_profile(audit)
         )
     except LLMError as exc:
         _abort(str(exc), EXIT_USAGE)
@@ -602,7 +611,7 @@ def explain_command(
         audit,
         provider,
         lookup,
-        rule_titles=rule_titles(),
+        profile=_profile(audit),
         effort=settings.llm.effort,
         assess=not no_assessment,
         on_progress=lambda rule_id: typer.echo(f"  해설 {rule_id}"),
@@ -662,7 +671,7 @@ def _reassess(
     try:
         provider = make_provider(settings.llm)
         estimate = estimate_assessment(
-            audit, existing.explanations, provider, rule_titles=rule_titles()
+            audit, existing.explanations, provider, profile=_profile(audit)
         )
     except LLMError as exc:
         _abort(str(exc), EXIT_USAGE)
@@ -683,7 +692,7 @@ def _reassess(
     if not yes and not typer.confirm("종합 평가를 요청하시겠습니까?"):
         typer.echo("취소했습니다.")
         return
-    result = reassess_report(audit, existing, provider, rule_titles=rule_titles())
+    result = reassess_report(audit, existing, provider, profile=_profile(audit))
     path = write_report(result, default_explanations_path(store, Target.of(result), result.scan_id))
     if result.assessment is None:
         typer.echo(f"경고: 종합 평가 실패: {result.assessment_failure}", err=True)
@@ -791,7 +800,7 @@ def investigate_command(
             audit,
             provider,
             AWS.toolset(scan),
-            rule_titles=rule_titles(),
+            profile=_profile(audit),
             effort=settings.llm.effort,
             max_calls=max_calls,
             max_iterations=DEFAULT_MAX_ITERATIONS,
@@ -889,7 +898,9 @@ def review_evidence_command(
         )
     try:
         provider = make_provider(settings.llm)
-        estimate = estimate_review(audit, submission, catalog, provider, lookup, terms=dictionary)
+        estimate = estimate_review(
+            audit, submission, catalog, provider, lookup, profile=_profile(audit), terms=dictionary
+        )
     except LLMError as exc:
         _abort(str(exc), EXIT_USAGE)
     if estimate.blocked:
@@ -906,7 +917,10 @@ def review_evidence_command(
     )
     preview_path.parent.mkdir(parents=True, exist_ok=True)
     preview_path.write_text(
-        render_preview(audit, submission, catalog, lookup, terms=dictionary), encoding="utf-8"
+        render_preview(
+            audit, submission, catalog, lookup, profile=_profile(audit), terms=dictionary
+        ),
+        encoding="utf-8",
     )
     masked = ", ".join(f"{kind} {count}" for kind, count in estimate.masked.items())
     typer.echo(
@@ -938,6 +952,7 @@ def review_evidence_command(
         catalog,
         provider,
         lookup,
+        profile=_profile(audit),
         terms=dictionary,
         effort=settings.llm.effort,
         on_progress=lambda request_id: typer.echo(f"  검토 {request_id}"),
@@ -1000,7 +1015,7 @@ def mcp_command(
     typer.echo(f"MCP 서버: 계정 {scan.account_id}, 점검 {audit.scan.scan_id}", err=True)
     typer.echo(f"호출 로그: {log_path}", err=True)
     session = McpSession(
-        audit, AWS.toolset(scan), log_path, rule_titles=rule_titles(), max_calls=max_calls
+        audit, AWS.toolset(scan), log_path, profile=_profile(audit), max_calls=max_calls
     )
     serve_stdio(build_server(session))
 

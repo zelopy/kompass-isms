@@ -24,7 +24,7 @@ from kompass.interpreter.evidence_reviewer import (
 )
 from kompass.interpreter.llm import LLMError
 from kompass.interpreter.sources import SourceLookup
-from kompass.providers.aws.provider import aws_mappings
+from kompass.providers.aws.provider import aws_mappings, aws_profile
 from tests.interpreter.fakes import ReviewProvider, payload_of, quote_first_line
 from tests.reporters.sample import ACCOUNT, finding, sample_report
 
@@ -72,7 +72,15 @@ SUBMISSION = EvidenceSubmission(
 def _review(responder: Any = quote_first_line, **kwargs: Any) -> Any:
     provider = ReviewProvider(responder)
     result = review_submission(
-        REPORT, SUBMISSION, CATALOG, provider, LOOKUP, terms=TERMS, effort="high", **kwargs
+        REPORT,
+        SUBMISSION,
+        CATALOG,
+        provider,
+        LOOKUP,
+        terms=TERMS,
+        effort="high",
+        **kwargs,
+        profile=aws_profile(),
     )
     return result, provider
 
@@ -202,7 +210,9 @@ def test_long_documents_are_truncated() -> None:
 
 def test_estimate_counts_tokens_without_sending() -> None:
     provider = ReviewProvider(quote_first_line)
-    estimate = estimate_review(REPORT, SUBMISSION, CATALOG, provider, LOOKUP, terms=TERMS)
+    estimate = estimate_review(
+        REPORT, SUBMISSION, CATALOG, provider, LOOKUP, terms=TERMS, profile=aws_profile()
+    )
     assert provider.calls == [] and provider.count_calls == 2
     assert estimate.requests == 2 and estimate.documents == 2 and estimate.input_tokens == 2000
     # 요청별로 바꾼 값의 수를 더한다 (두 요청 모두 확인 대상 ARN을 담는다)
@@ -215,13 +225,25 @@ def test_unknown_request_folder_is_rejected() -> None:
         review_submission(
             REPORT, submission, CATALOG, ReviewProvider(quote_first_line), LOOKUP,
             terms=(), effort="high",
+            profile=aws_profile(),
         )  # fmt: skip
 
 
 def test_preview_shows_exactly_what_would_be_sent() -> None:
-    preview = render_preview(REPORT, SUBMISSION, CATALOG, LOOKUP, terms=TERMS)
+    preview = render_preview(
+        REPORT, SUBMISSION, CATALOG, LOOKUP, terms=TERMS, profile=aws_profile()
+    )
     provider = ReviewProvider(quote_first_line)
-    review_submission(REPORT, SUBMISSION, CATALOG, provider, LOOKUP, terms=TERMS, effort="high")
+    review_submission(
+        REPORT,
+        SUBMISSION,
+        CATALOG,
+        provider,
+        LOOKUP,
+        terms=TERMS,
+        effort="high",
+        profile=aws_profile(),
+    )
     for _, prompt in provider.calls:
         assert prompt in preview
     assert (

@@ -7,6 +7,7 @@ from importlib.resources import files
 
 from kompass.core.collect import Collector
 from kompass.core.models import ScanTarget
+from kompass.core.profile import ProviderProfile
 from kompass.core.rules.base import BaseRule
 from kompass.providers.aws.collectors.backup import BackupCollector
 from kompass.providers.aws.collectors.cloudtrail import CloudTrailCollector
@@ -17,6 +18,7 @@ from kompass.providers.aws.collectors.iam import IamCollector
 from kompass.providers.aws.collectors.logs import LogsCollector
 from kompass.providers.aws.collectors.rds import RdsCollector
 from kompass.providers.aws.collectors.s3 import S3Collector
+from kompass.providers.aws.identifiers import AwsIdentifiers
 from kompass.providers.aws.rules.registry import RULES
 from kompass.providers.aws.session import ScanContext
 from kompass.providers.aws.tools import AwsToolset, ToolContext
@@ -44,6 +46,16 @@ def aws_mappings() -> MappingData:
     return load_mappings(files("kompass.providers.aws"))
 
 
+@cache
+def aws_profile() -> ProviderProfile:
+    """AWS 룰 제목과 식별자 체계."""
+    return ProviderProfile(
+        name="aws",
+        rule_titles={rule.id: rule.title for rule in RULES},
+        identifiers=AwsIdentifiers(),
+    )
+
+
 class AwsProvider:
     """`kompass.providers.base.Provider[ScanContext]` 구현."""
 
@@ -58,6 +70,9 @@ class AwsProvider:
     @property
     def rules(self) -> tuple[BaseRule, ...]:
         return RULES
+
+    def profile(self) -> ProviderProfile:
+        return aws_profile()
 
     def mappings(self) -> MappingData:
         return aws_mappings()

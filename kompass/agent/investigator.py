@@ -13,7 +13,7 @@
 """
 
 import json
-from collections.abc import Callable, Mapping
+from collections.abc import Callable
 from dataclasses import dataclass
 from datetime import UTC, datetime
 from importlib.resources import files
@@ -33,6 +33,7 @@ from kompass.core.models import (
     Status,
     TokenUsage,
 )
+from kompass.core.profile import ProviderProfile
 from kompass.core.rules.base import ACCOUNT_RESOURCE
 from kompass.interpreter.explainer import RuleGroup, report_names, select_groups
 from kompass.interpreter.llm import LLMError, Usage, estimate_cost
@@ -117,13 +118,16 @@ def investigation_groups(report: AuditReport) -> list[RuleGroup]:
 
 
 def prepare_investigation(
-    group: RuleGroup, names: tuple[str, ...], rule_titles: Mapping[str, str]
+    group: RuleGroup, names: tuple[str, ...], profile: ProviderProfile
 ) -> PreparedInvestigation:
     shown = group.findings[:MAX_FINDINGS_PER_TASK]
-    masker = Masker(names)
+    masker = Masker(names, identifiers=profile.identifiers)
     masked: list[dict[str, Any]] = masker.mask([_raw(f) for f in shown])
     payload = {
-        "rule": {"id": group.rule_id, "title": rule_titles.get(group.rule_id, group.rule_id)},
+        "rule": {
+            "id": group.rule_id,
+            "title": profile.rule_titles.get(group.rule_id, group.rule_id),
+        },
         "hint": RULE_HINTS.get(group.rule_id, ""),
         "findings": masked,
         "omitted_findings": len(group.findings) - len(shown),
@@ -165,14 +169,14 @@ def investigate_report(
     provider: AgentProvider,
     toolset: Toolset,
     *,
-    rule_titles: Mapping[str, str],
+    profile: ProviderProfile,
     effort: str,
     max_calls: int = DEFAULT_MAX_CALLS,
     max_iterations: int = DEFAULT_MAX_ITERATIONS,
     max_total_tokens: int = DEFAULT_MAX_TOTAL_TOKENS,
     on_progress: Callable[[str], None] | None = None,
 ) -> InvestigationReport:
-    names = report_names(report)
+    names = report_names(report, profile)
     investigations: list[Investigation] = []
     failures: list[InvestigationFailure] = []
     total = Usage(0, 0, 0, 0)
@@ -182,7 +186,7 @@ def investigate_report(
             on_progress(group.rule_id)
         keys = tuple(f.key for f in group.findings)
         try:
-            prepared = prepare_investigation(group, names, rule_titles)
+            prepared = prepare_investigation(group, names, profile)
             toolbox = InvestigationToolbox(
                 toolset, prepared.masker, prepared.resources, max_calls=max_calls
             )

@@ -42,7 +42,7 @@ from kompass.interpreter.evidence_reviewer import review_submission
 from kompass.interpreter.llm import LLMError, LLMProvider, LLMResponse, Usage, estimate_cost
 from kompass.providers.aws.evals.providers import RecordingProvider
 from kompass.providers.aws.evals.providers import payload_of as _payload_of
-from kompass.providers.aws.provider import aws_mappings
+from kompass.providers.aws.provider import aws_mappings, aws_profile
 from kompass.standards.mapper import build_report
 
 EVAL_ACCOUNT = "123456789012"
@@ -158,7 +158,14 @@ def review_case(
         write_files(case, root)
         submission = load_submission(root, [r.id for i in catalog.values() for r in i.requests])
     return review_submission(
-        case_report(case), submission, catalog, provider, lookup, terms=case.terms, effort=effort
+        case_report(case),
+        submission,
+        catalog,
+        provider,
+        lookup,
+        profile=aws_profile(),
+        terms=case.terms,
+        effort=effort,
     )
 
 

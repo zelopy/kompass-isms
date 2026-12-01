@@ -8,6 +8,7 @@ import pytest
 from kompass.agent.toolbox import InvestigationToolbox
 from kompass.core.masking import Masker
 from kompass.providers.aws import tools
+from kompass.providers.aws.identifiers import AwsIdentifiers
 from kompass.providers.aws.tools import TOOLS, AwsToolset, Tool, ToolContext, ToolResult
 from tests.providers.aws.tool_context import REGION, admin
 
@@ -34,7 +35,7 @@ def _bucket() -> None:
 def test_round_trip_masks_both_ways(context: ToolContext) -> None:
     # LLM은 자리표시자만 보고, AWS는 원래 값만 받는다
     _bucket()
-    masker = Masker(["acme-public"])
+    masker = Masker(["acme-public"], identifiers=AwsIdentifiers())
     token = masker.mask_text("acme-public")
     box = InvestigationToolbox(AwsToolset(context), masker, resources=["acme-public"])
     text = box.call("s3_bucket_access", {"bucket": token})
@@ -47,20 +48,22 @@ def test_round_trip_masks_both_ways(context: ToolContext) -> None:
 
 
 def test_invented_placeholder_is_not_called(context: ToolContext) -> None:
-    box = InvestigationToolbox(AwsToolset(context), Masker([]))
+    box = InvestigationToolbox(AwsToolset(context), Masker([], identifiers=AwsIdentifiers()))
     body = json.loads(box.call("s3_bucket_access", {"bucket": "MASKED_NAME_9"}))
     assert body["error"] == "UnknownPlaceholder" and box.calls[0].input_raw == {}
 
 
 def test_call_budget(context: ToolContext) -> None:
-    box = InvestigationToolbox(AwsToolset(context), Masker([]), max_calls=1)
+    box = InvestigationToolbox(
+        AwsToolset(context), Masker([], identifiers=AwsIdentifiers()), max_calls=1
+    )
     box.call("s3_account_public_access_block", {})
     body = json.loads(box.call("s3_account_public_access_block", {}))
     assert body["call_id"] == "T2" and body["error"] == "Budget"
 
 
 def test_invalid_input_is_reported(context: ToolContext) -> None:
-    box = InvestigationToolbox(AwsToolset(context), Masker([]))
+    box = InvestigationToolbox(AwsToolset(context), Masker([], identifiers=AwsIdentifiers()))
     body = json.loads(box.call("ec2_security_group", {"group_id": "sg-1", "region": "us-west-2"}))
     assert body["error"] == "InvalidInput" and box.calls[0].error == "InvalidInput"
 
@@ -73,7 +76,7 @@ def test_read_only_violation_is_recorded(
         return ToolResult({})
 
     monkeypatch.setitem(tools.TOOLS_BY_NAME, "bad", Tool("bad", "d", {"type": "object"}, bad))
-    box = InvestigationToolbox(AwsToolset(context), Masker([]))
+    box = InvestigationToolbox(AwsToolset(context), Masker([], identifiers=AwsIdentifiers()))
     body = json.loads(box.call("bad", {}))
     assert body["error"] == "Internal" and box.violation is not None
 
@@ -85,7 +88,9 @@ def test_unexpected_exception_message_is_not_forwarded(
         raise RuntimeError("secret-bucket-name 처리 중 실패")
 
     monkeypatch.setitem(tools.TOOLS_BY_NAME, "boom", Tool("boom", "d", {"type": "object"}, boom))
-    text = InvestigationToolbox(AwsToolset(context), Masker([])).call("boom", {})
+    text = InvestigationToolbox(AwsToolset(context), Masker([], identifiers=AwsIdentifiers())).call(
+        "boom", {}
+    )
     assert "secret-bucket-name" not in text and json.loads(text)["error"] == "RuntimeError"
 
 
@@ -97,13 +102,15 @@ def test_unmaskable_result_is_blocked(
         return ToolResult({"note": "xy"})  # 3자 미만이라 가려지지 않는다
 
     monkeypatch.setitem(tools.TOOLS_BY_NAME, "leaky", Tool("leaky", "d", {"type": "object"}, leaky))
-    box = InvestigationToolbox(AwsToolset(context), Masker([]), resources=["xy"])
+    box = InvestigationToolbox(
+        AwsToolset(context), Masker([], identifiers=AwsIdentifiers()), resources=["xy"]
+    )
     body = json.loads(box.call("leaky", {}))
     assert body["error"] == "MaskingBlocked" and "xy" not in json.dumps(body)
 
 
 def test_agent_tools_cover_catalog(context: ToolContext) -> None:
-    box = InvestigationToolbox(AwsToolset(context), Masker([]))
+    box = InvestigationToolbox(AwsToolset(context), Masker([], identifiers=AwsIdentifiers()))
     agent_tools = box.agent_tools()
     assert [t.name for t in agent_tools] == [t.name for t in TOOLS]
     assert json.loads(agent_tools[1].call({}))["call_id"] == "T1"

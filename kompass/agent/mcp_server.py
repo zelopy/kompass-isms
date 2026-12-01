@@ -30,6 +30,7 @@ from kompass.agent.toolbox import InvestigationToolbox
 from kompass.agent.tooling import Toolset
 from kompass.core.masking import Masker, MaskingError
 from kompass.core.models import AgentToolCall, AuditReport, Finding, Status
+from kompass.core.profile import ProviderProfile
 from kompass.core.rules.base import ACCOUNT_RESOURCE
 from kompass.interpreter.explainer import report_names
 
@@ -76,12 +77,12 @@ class McpSession:
         toolset: Toolset,
         log_path: Path,
         *,
-        rule_titles: Mapping[str, str],
+        profile: ProviderProfile,
         max_calls: int = DEFAULT_MCP_MAX_CALLS,
     ) -> None:
         self.report = report
-        self.rule_titles = rule_titles
-        self.masker = Masker(report_names(report))
+        self.profile = profile
+        self.masker = Masker(report_names(report, profile), identifiers=profile.identifiers)
         self.resources = tuple(
             {f.resource for f in report.findings if f.resource != ACCOUNT_RESOURCE}
         )
@@ -179,7 +180,9 @@ class McpSession:
             "evaluated_at": self.report.evaluation.evaluated_at.isoformat(),
             "total": len(selected),
             "offset": offset,
-            "findings": [_finding(f, self.rule_titles) for f in selected[offset : offset + limit]],
+            "findings": [
+                _finding(f, self.profile.rule_titles) for f in selected[offset : offset + limit]
+            ],
         }
 
     def _log(self, record: AgentToolCall) -> None:

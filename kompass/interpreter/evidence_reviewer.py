@@ -36,6 +36,7 @@ from kompass.core.models import (
     EvidenceUnreadable,
     TokenUsage,
 )
+from kompass.core.profile import ProviderProfile
 from kompass.core.rules.base import ACCOUNT_RESOURCE
 from kompass.interpreter.explainer import report_names
 from kompass.interpreter.llm import LLMError, LLMProvider, Usage, estimate_cost
@@ -88,6 +89,7 @@ def review_submission(
     provider: LLMProvider,
     lookup: SourceLookup,
     *,
+    profile: ProviderProfile,
     terms: Iterable[str],
     effort: str,
     max_chars: int = MAX_DOCUMENT_CHARS,
@@ -95,7 +97,7 @@ def review_submission(
 ) -> EvidenceReviewReport:
     requests = _requests(catalog)
     _require_known(submission, requests)
-    names = report_names(report)
+    names = report_names(report, profile)
     terms = tuple(terms)
     reviews: list[EvidenceReview] = []
     failures: list[EvidenceReviewFailure] = []
@@ -106,7 +108,7 @@ def review_submission(
             on_progress(request_id)
         try:
             prepared = prepare_review(
-                report, submission, requests[request_id], lookup, names, terms, max_chars
+                report, submission, requests[request_id], lookup, names, profile, terms, max_chars
             )
             review, usages = _review(prepared, provider)
         except (LLMError, MaskingError) as exc:
@@ -146,6 +148,7 @@ def estimate_review(
     provider: LLMProvider,
     lookup: SourceLookup,
     *,
+    profile: ProviderProfile,
     terms: Iterable[str],
     max_chars: int = MAX_DOCUMENT_CHARS,
     output_tokens_per_request: int = 3000,
@@ -156,7 +159,7 @@ def estimate_review(
     """
     requests = _requests(catalog)
     _require_known(submission, requests)
-    names = report_names(report)
+    names = report_names(report, profile)
     terms = tuple(terms)
     prepared: list[PreparedReview] = []
     blocked: list[str] = []
@@ -164,7 +167,14 @@ def estimate_review(
         try:
             prepared.append(
                 prepare_review(
-                    report, submission, requests[request_id], lookup, names, terms, max_chars
+                    report,
+                    submission,
+                    requests[request_id],
+                    lookup,
+                    names,
+                    profile,
+                    terms,
+                    max_chars,
                 )
             )
         except MaskingError:
@@ -193,6 +203,7 @@ def render_preview(
     catalog: Mapping[str, EvidenceCatalogItem],
     lookup: SourceLookup,
     *,
+    profile: ProviderProfile,
     terms: Iterable[str],
     max_chars: int = MAX_DOCUMENT_CHARS,
 ) -> str:
@@ -202,7 +213,7 @@ def render_preview(
     """
     requests = _requests(catalog)
     _require_known(submission, requests)
-    names = report_names(report)
+    names = report_names(report, profile)
     terms = tuple(terms)
     parts = [
         "# 증적 검토 전송 미리보기",
@@ -214,7 +225,7 @@ def render_preview(
         parts += ["", f"## {request_id}", ""]
         try:
             prepared = prepare_review(
-                report, submission, requests[request_id], lookup, names, terms, max_chars
+                report, submission, requests[request_id], lookup, names, profile, terms, max_chars
             )
         except MaskingError as exc:
             parts.append(f"보내지 않음: {exc}")
@@ -230,12 +241,13 @@ def prepare_review(
     request: EvidenceRequest,
     lookup: SourceLookup,
     names: Sequence[str],
+    profile: ProviderProfile,
     terms: Sequence[str],
     max_chars: int = MAX_DOCUMENT_CHARS,
 ) -> PreparedReview:
     """요청 하나의 프롬프트. 마스킹 검증에 실패하면 MaskingError (보내지 않는다)."""
     code = request.id.rsplit("-", 1)[0]
-    masker = Masker(names, terms=terms, personal=True)
+    masker = Masker(names, identifiers=profile.identifiers, terms=terms, personal=True)
     group = next((g for g in report.evidence_requests if g.code == code), None)
     targets = group.targets if group else ()
     masked_targets = [

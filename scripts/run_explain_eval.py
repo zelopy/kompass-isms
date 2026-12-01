@@ -31,7 +31,7 @@ from kompass.providers.aws.evals.runner import (
     summarize,
     write_state,
 )
-from kompass.providers.registry import rule_titles
+from kompass.providers.aws.provider import aws_profile
 
 ROOT = project_root() or Path.cwd()
 EVAL_DIR = ROOT / "evals" / "explain"
@@ -103,7 +103,7 @@ def main() -> int:
         provider = make_provider()
         tokens = sum(
             estimate_explanation(
-                case_report(c), provider, lookup, assess=False, rule_titles=rule_titles()
+                case_report(c), provider, lookup, assess=False, profile=aws_profile()
             ).input_tokens
             for c in cases
         )
@@ -129,7 +129,7 @@ def main() -> int:
             lookup,
             golden,
             harness,
-            rule_titles=rule_titles(),
+            profile=aws_profile(),
             cli=AwsCliChecker(),
         )
         summary = summarize(variant_dir)
@@ -147,7 +147,7 @@ def main() -> int:
         config,
         harness,
         on_event=print,
-        rule_titles=rule_titles(),
+        profile=aws_profile(),
         cli=AwsCliChecker(),
     )
     summary = summarize(variant_dir)

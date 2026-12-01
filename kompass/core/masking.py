@@ -4,18 +4,16 @@
 치환표는 `Masker` 인스턴스 안에만 있고 저장하거나 전송하지 않는다. dict의 키도 값과 똑같이
 마스킹한다 (증적이 리소스 ID를 키로 쓰는 경우가 있다).
 
+공급자마다 다른 식별자(AWS ARN·리소스 ID·계정 ID 등)는 공급자의 `IdentifierScheme`이 알아보고
+(AWS: `kompass.providers.aws.identifiers`), 치환 순서와 공통 단계는 이 모듈이 맡는다 (ADR-057).
+
 치환 순서 (앞 단계의 결과를 뒤 단계가 다시 바꾸지 않도록):
-1. ARN: 서비스와 리소스 종류(`user`, `assumed-role` 등)만 남기고 계정과 경로 구간을 모두 바꾼다
-   (`arn:aws:iam::MASKED_ACCOUNT_1:user/MASKED_NAME_1`). AWS가 정한 경로 구간(`aws-reserved`,
-   `sso.amazonaws.com`, 리전)은 남긴다. S3는 리소스 전체가 버킷·객체 이름이므로 모두 바꾼다.
-   AWS 관리형(계정 `aws`)은 그대로 둔다.
+1. 구조가 있는 식별자 (공급자, AWS ARN): 종류만 남기고 계정과 경로 구간을 바꾼다.
 2. 이름: finding에서 모은 이름(리소스, 사용자, 그룹, 버킷, 정책, 설명 등)을 긴 것부터 바꾼다.
-   리소스 ID 패턴보다 먼저 바꿔야 이름 속의 `-acl-0e094f74` 같은 부분이 ID로 잘리지 않는다.
-   3자 미만이나 AWS 기본값(`default`)은 바꾸지 않는다.
-3. 리소스 ID: 종류를 남긴다 (`sg-…` → `MASKED_SG_1`). 앞뒤가 이름의 일부이면 잡지 않는다.
-4. IAM 고유 ID·액세스 키 ID (`AIDA…`, `AROA…`, `AKIA…`).
-5. 계정 ID(12자리).
-6. IP 주소·CIDR. `0.0.0.0/0`, `::/0`은 판정의 의미 자체이므로 남긴다.
+   ID 패턴보다 먼저 바꿔야 이름 속의 `-acl-0e094f74` 같은 부분이 ID로 잘리지 않는다.
+   3자 미만이나 공급자 고정 이름(AWS `default`)은 바꾸지 않는다.
+3. 리소스 ID·고유 ID·계정 ID (공급자): 종류를 남긴다 (`sg-…` → `MASKED_SG_1`).
+4. IP 주소·CIDR. `0.0.0.0/0`, `::/0`은 판정의 의미 자체이므로 남긴다.
 
 증적 문서(ADR-049)에는 개인정보가 들어가므로 `personal=True`로 1 다음에 메일 주소·전화번호·
 주민등록번호를 먼저 바꾸고(메일 주소 속 사용자 이름이 따로 잘리지 않도록), 사용자 사전의 용어
@@ -24,9 +22,9 @@
 """
 
 import re
-from collections.abc import Callable, Iterable
+from collections.abc import Callable, Iterable, Mapping
 from pathlib import Path
-from typing import Any
+from typing import Any, Protocol
 
 TOKEN_PREFIX = "MASKED_"
 _TOKEN = re.compile(r"MASKED_[A-Z0-9]+_\d+")
@@ -40,22 +38,9 @@ _PARTIAL = re.compile(
 _KEEP = frozenset({"0.0.0.0/0", "::/0"})
 _MIN_NAME_LENGTH = 3
 _MIN_TERM_LENGTH = 2  # 사용자 사전 용어. 두 글자 한글 이름이 있다
-# 계정 단위 리소스 표기, AWS 기본값, 루트 사용자 (AWS가 정한 고정 이름이라 식별정보가 아니다)
-_NOT_NAMES = frozenset({"account", "default", "root"})
+# 계정 단위 리소스 표기. 공급자 고정 이름은 `IdentifierScheme.reserved_names`
+_NOT_NAMES = frozenset({"account"})
 
-_ARN = re.compile(
-    r"arn:(?P<partition>aws[a-z-]*):(?P<service>[a-z0-9-]+):(?P<region>[a-z0-9-]*):"
-    r"(?P<account>\d{12}|aws|):(?P<resource>[^\s\"',]+)"
-)
-_RESOURCE_ID = re.compile(
-    r"(?<![A-Za-z0-9_.-])(?P<kind>sg|vpc|subnet|eni|igw|rtb|nat|i|vol|snap|ami|eipalloc|eipassoc|pl|acl"
-    r"|tgw|vpce|pcx|fl)-[0-9a-f]{8,17}(?![A-Za-z0-9_-])"
-)
-_UNIQUE_ID = re.compile(
-    r"(?<![A-Za-z0-9])(?:AIDA|AROA|AKIA|ASIA|AGPA|ANPA|ANVA|AIPA|APKA|ASCA)[A-Z0-9]{12,20}"
-    r"(?![A-Za-z0-9])"
-)
-_ACCOUNT = re.compile(r"(?<!\d)\d{12}(?!\d)")
 _IPV4 = re.compile(r"(?<![\d.])\d{1,3}(?:\.\d{1,3}){3}(?:/\d{1,2})?(?![\d.])")
 _IPV6 = re.compile(r"(?<![0-9A-Za-z:])(?:[0-9A-Fa-f]{0,4}:){2,7}[0-9A-Fa-f]{0,4}(?:/\d{1,3})?")
 # 개인정보 (personal=True). 앞뒤가 숫자·하이픈이면 더 긴 숫자열의 일부이므로 잡지 않는다
@@ -72,49 +57,44 @@ _PHONE = re.compile(
 _RRN = re.compile(  # 주민등록번호·외국인등록번호
     r"(?<![\d-])\d{2}(?:0[1-9]|1[0-2])(?:0[1-9]|[12]\d|3[01])-?[1-8]\d{6}(?![\d-])"
 )
-_REGION = re.compile(r"[a-z]{2}(?:-gov)?-[a-z]+-\d")
-_AWS_SEGMENTS = frozenset({"aws-reserved", "aws-service-role", "service-role", "root"})
-# ELB ARN의 둘째 구간은 로드 밸런서 종류다 (`loadbalancer/app/<이름>/<ID>`, `listener/net/...`)
-_ELB_TYPES = frozenset({"app", "net", "gwy"})
 
-# 이름이 들어 있는 증적·데이터 키 (실제 증적에서 확인한 키)
-_NAME_KEYS = frozenset(
-    {
-        "resource",
-        "user",
-        "user_name",
-        "group_name",
-        "name",
-        "description",
-        "bucket",
-        "target_bucket",
-        "log_target_for",
-        "trail",
-        "role",
-        "db_identifier",
-        "detector_id",
-        "log_group",
-        "db_cluster",
-        "endpoint",
-        "subnet_group",
-        "parameter_group",
-        "snapshot",
-        "load_balancer",
-        "policy_name",
-        "backup_plan",
-        "backup_plan_id",
-        "selection",
-        "rule_name",
-        "vault",
-        "resource_name",
-        "plans_with_selections",
-        "UserName",
-        "GroupName",
-        "RoleName",
-        "Description",
-    }
-)
-_PREFIXED_NAMES = {"via": "group:", "policy": "inline:"}  # "group:관리자그룹", "inline:정책이름"
+# 자리표시자를 만드는 함수: (종류, 원래 값) → 자리표시자. 같은 값은 늘 같은 자리표시자다
+Tokenizer = Callable[[str, str], str]
+
+
+class IdentifierScheme(Protocol):
+    """공급자 식별자 체계. 공급자가 만들어 공급자 정보(`ProviderProfile`)로 넘긴다."""
+
+    @property
+    def reserved_names(self) -> frozenset[str]:
+        """공급자가 정한 고정 이름(기본값 등). 식별정보가 아니라 바꾸지 않는다."""
+        ...
+
+    @property
+    def name_keys(self) -> frozenset[str]:
+        """이름이 들어 있는 증적·데이터 키."""
+        ...
+
+    @property
+    def prefixed_names(self) -> Mapping[str, str]:
+        """키 → 접두어. 값에서 접두어를 뗀 부분이 이름이다 (예: `via` → `group:`)."""
+        ...
+
+    def mask_structured(self, text: str, token: Tokenizer) -> str:
+        """구조가 있는 식별자(AWS ARN 등)를 바꾼다. 치환 1단계."""
+        ...
+
+    def mask_ids(self, text: str, token: Tokenizer) -> str:
+        """리소스 ID·고유 ID·계정 ID 등 패턴으로 알아보는 식별자를 바꾼다. 치환 3단계."""
+        ...
+
+    def is_identifier(self, value: str) -> bool:
+        """1·3단계가 맡는 값인가. 맞으면 이름으로 모으지 않는다."""
+        ...
+
+    def names_in(self, value: str) -> Iterable[str]:
+        """구조가 있는 식별자 속의 이름 (AWS ARN 경로 구간 등)."""
+        ...
 
 
 class MaskingError(Exception):
@@ -125,14 +105,21 @@ class Masker:
     """치환표를 가진 마스커. 한 번의 해설 요청(룰 묶음)마다 새로 만든다."""
 
     def __init__(
-        self, names: Iterable[str] = (), *, terms: Iterable[str] = (), personal: bool = False
+        self,
+        names: Iterable[str] = (),
+        *,
+        identifiers: IdentifierScheme,
+        terms: Iterable[str] = (),
+        personal: bool = False,
     ) -> None:
+        self._ids = identifiers
+        self._not_names = _NOT_NAMES | identifiers.reserved_names
         self._forward: dict[str, str] = {}
         self._reverse: dict[str, str] = {}
         self._counters: dict[str, int] = {}
         self._personal = personal
         self._names = _longest_first(
-            n for n in names if len(n) >= _MIN_NAME_LENGTH and n not in _NOT_NAMES
+            n for n in names if len(n) >= _MIN_NAME_LENGTH and n not in self._not_names
         )
         self._terms = frozenset(t for t in terms if len(t) >= _MIN_TERM_LENGTH) - set(self._names)
         self._compile()
@@ -150,7 +137,7 @@ class Masker:
         ]
 
     @classmethod
-    def for_values(cls, values: Iterable[Any]) -> "Masker":
+    def for_values(cls, values: Iterable[Any], identifiers: IdentifierScheme) -> "Masker":
         """값(finding dict 등)에서 이름을 모아 마스커를 만든다.
 
         해설 대상 묶음만이 아니라 보고서 전체의 finding을 넘긴다. 다른 finding의 이름이
@@ -158,8 +145,8 @@ class Masker:
         """
         names: set[str] = set()
         for value in values:
-            _collect_names(value, names)
-        return cls(names)
+            _collect_names(value, names, identifiers)
+        return cls(names, identifiers=identifiers)
 
     @property
     def names(self) -> tuple[str, ...]:
@@ -172,7 +159,9 @@ class Masker:
         그대로 유지되므로 같은 값은 계속 같은 자리표시자로 바뀐다.
         """
         new = {
-            n for n in names if len(n) >= _MIN_NAME_LENGTH and n not in _NOT_NAMES and _is_name(n)
+            n
+            for n in names
+            if len(n) >= _MIN_NAME_LENGTH and n not in self._not_names and _is_name(n, self._ids)
         } - set(self._names)
         if not new:
             return
@@ -192,16 +181,14 @@ class Masker:
         return value
 
     def mask_text(self, text: str) -> str:
-        text = _ARN.sub(self._mask_arn, text)
+        text = self._ids.mask_structured(text, self._token)
         if self._personal:
             text = _EMAIL.sub(lambda m: self._token("EMAIL", m.group(0)), text)
             text = _PHONE.sub(lambda m: self._token("PHONE", m.group(0)), text)
             text = _RRN.sub(lambda m: self._token("RRN", m.group(0)), text)
         for kind, _, pattern in self._patterns:
             text = pattern.sub(self._replacer(kind), text)
-        text = _RESOURCE_ID.sub(lambda m: self._token(m.group("kind").upper(), m.group(0)), text)
-        text = _UNIQUE_ID.sub(lambda m: self._token("IAMID", m.group(0)), text)
-        text = _ACCOUNT.sub(lambda m: self._token("ACCOUNT", m.group(0)), text)
+        text = self._ids.mask_ids(text, self._token)
         text = _IPV4.sub(self._mask_ip, text)
         return _IPV6.sub(self._mask_ipv6, text)
 
@@ -269,28 +256,6 @@ class Masker:
             self._reverse[token] = original
         return token
 
-    def _mask_arn(self, match: re.Match[str]) -> str:
-        account = match.group("account")
-        if account == "aws":
-            return match.group(0)  # AWS 관리형 리소스(정책 등)는 식별정보가 아니다
-        service = match.group("service")
-        resource, _, suffix = match.group("resource").partition("#")
-        segments = resource.split("/")
-        # 리소스 종류 구간만 남긴다 (`_type_segments`)
-        keep = _type_segments(service, segments)
-        kept, masked = segments[:keep], segments[keep:]
-        masked_account = self._token("ACCOUNT", account) if account else ""
-        head = f"arn:{match.group('partition')}:{service}:{match.group('region')}"
-        path = "/".join([*kept, *(self._mask_segment(s) for s in masked)])
-        tail = f"#{suffix}" if suffix else ""
-        return f"{head}:{masked_account}:{path}{tail}"
-
-    def _mask_segment(self, segment: str) -> str:
-        if not segment or not _is_custom_segment(segment):
-            return segment
-        id_match = _RESOURCE_ID.fullmatch(segment)
-        return self._token(id_match.group("kind").upper() if id_match else "NAME", segment)
-
     def _mask_ip(self, match: re.Match[str]) -> str:
         return self._token("CIDR", match.group(0))
 
@@ -317,55 +282,28 @@ def _value_pattern(value: str, term: bool) -> re.Pattern[str]:
     return re.compile(rf"(?<![A-Za-z0-9_.-]){re.escape(value)}(?![A-Za-z0-9_-])")
 
 
-def _is_name(value: str) -> bool:
-    """리소스 ID·ARN·계정 ID·IP는 종류를 남기는 정규식 단계가 맡으므로 이름으로 모으지 않는다."""
-    return not (
-        value.startswith("arn:")
-        or _RESOURCE_ID.fullmatch(value)
-        or _UNIQUE_ID.fullmatch(value)
-        or _ACCOUNT.fullmatch(value)
-        or _IPV4.fullmatch(value)
-    )
+def _is_name(value: str, identifiers: IdentifierScheme) -> bool:
+    """공급자 식별자(ARN·ID·계정 ID)와 IP는 종류를 남기는 단계가 맡으므로 이름으로 모으지 않는다."""
+    return not (identifiers.is_identifier(value) or _IPV4.fullmatch(value))
 
 
-def _collect_names(value: Any, names: set[str], key: str | None = None) -> None:
+def _collect_names(
+    value: Any, names: set[str], identifiers: IdentifierScheme, key: str | None = None
+) -> None:
     if isinstance(value, dict):
         for child_key, child in value.items():
-            _collect_names(child, names, child_key)
+            _collect_names(child, names, identifiers, child_key)
     elif isinstance(value, list):
         for child in value:
-            _collect_names(child, names, key)
+            _collect_names(child, names, identifiers, key)
     elif isinstance(value, str):
-        if key in _NAME_KEYS and _is_name(value):
+        if key in identifiers.name_keys and _is_name(value, identifiers):
             names.add(value)
-        prefix = _PREFIXED_NAMES.get(key or "")
+        prefix = identifiers.prefixed_names.get(key or "")
         if prefix and value.startswith(prefix):
             names.add(value.removeprefix(prefix))
-        # ARN 속 이름(경로 구간)이 메시지 등에 따로 나올 때도 같은 자리표시자로 바꾼다
-        for arn in _ARN.finditer(value):
-            if arn.group("account") == "aws":
-                continue
-            segments = arn.group("resource").partition("#")[0].split("/")
-            segments = segments[_type_segments(arn.group("service"), segments) :]
-            names.update(s for s in segments if _is_name(s) and _is_custom_segment(s))
-
-
-def _type_segments(service: str, segments: list[str]) -> int:
-    """ARN 리소스 경로 앞쪽에서 리소스 종류라 남길 구간 수. S3는 버킷·객체 이름뿐이라 0이다."""
-    if service == "s3" or len(segments) == 1:
-        return 0
-    if service == "elasticloadbalancing" and len(segments) > 2 and segments[1] in _ELB_TYPES:
-        return 2
-    return 1
-
-
-def _is_custom_segment(segment: str) -> bool:
-    return not (
-        segment in _AWS_SEGMENTS
-        or segment.endswith(".amazonaws.com")
-        or _REGION.fullmatch(segment)
-        or segment == "*"
-    )
+        # 구조가 있는 식별자 속 이름이 메시지 등에 따로 나올 때도 같은 자리표시자로 바꾼다
+        names.update(n for n in identifiers.names_in(value) if _is_name(n, identifiers))
 
 
 def load_terms(path: Path) -> tuple[str, ...]:
