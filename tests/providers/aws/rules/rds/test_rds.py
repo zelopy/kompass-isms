@@ -4,7 +4,6 @@ from typing import Any
 
 import pytest
 
-from kompass.config import RdsSettings, Settings
 from kompass.core.models import Finding, Status
 from kompass.core.rules.base import BaseRule
 from kompass.providers.aws.rules.rds.rds_001_storage_encryption import Rds001StorageEncryption
@@ -12,6 +11,7 @@ from kompass.providers.aws.rules.rds.rds_002_public_access import Rds002PublicAc
 from kompass.providers.aws.rules.rds.rds_003_log_exports import Rds003LogExports
 from kompass.providers.aws.rules.rds.rds_004_backup_retention import Rds004BackupRetention
 from kompass.providers.aws.rules.rds.rds_005_ssl_enforcement import Rds005SslEnforcement
+from kompass.providers.aws.settings import AwsSettings, RdsSettings
 from tests.providers.aws.rules.rds.data import (
     REGION,
     cluster,
@@ -31,12 +31,12 @@ CLUSTER_LEVEL = (RDS001, RDS003, RDS004, RDS005)
 
 
 def _run(
-    rule: BaseRule, data: dict[str, Any], settings: Settings | None = None, **kwargs: Any
+    rule: BaseRule, data: dict[str, Any], settings: AwsSettings | None = None, **kwargs: Any
 ) -> list[Finding]:
-    return rule.evaluate(snapshot({REGION: data}, **kwargs), settings or Settings())
+    return rule.evaluate(snapshot({REGION: data}, **kwargs), settings or AwsSettings())
 
 
-def _one(rule: BaseRule, data: dict[str, Any], settings: Settings | None = None) -> Finding:
+def _one(rule: BaseRule, data: dict[str, Any], settings: AwsSettings | None = None) -> Finding:
     [finding] = _run(rule, data, settings)
     return finding
 
@@ -158,7 +158,7 @@ def test_rds004_retention_threshold(days: int, status: Status) -> None:
 
 
 def test_rds004_threshold_from_settings() -> None:
-    settings = Settings(rds=RdsSettings(min_backup_retention_days=1))
+    settings = AwsSettings(rds=RdsSettings(min_backup_retention_days=1))
     finding = _one(RDS004, region(clusters=[cluster("aur", BackupRetentionPeriod=1)]), settings)
     assert finding.status == Status.PASS and finding.evidence["min_backup_retention_days"] == 1
 

@@ -58,7 +58,7 @@ KISA 항목코드는 2026 주요정보통신기반시설 상세가이드 XII. �
 ### IAM-005 장기 미사용 자격증명
 - 심각도: medium
 - API: 자격증명 보고서
-- 판정: 활성 자격증명(콘솔 비밀번호, 활성 액세스 키)별로 마지막 사용일을 구해 `iam.unused_credential_days`(기본 90일)를 초과하면 FAIL. 사용자별 finding이며, evidence에 자격증명별 마지막 사용일을 담는다.
+- 판정: 활성 자격증명(콘솔 비밀번호, 활성 액세스 키)별로 마지막 사용일을 구해 `aws.iam.unused_credential_days`(기본 90일)를 초과하면 FAIL. 사용자별 finding이며, evidence에 자격증명별 마지막 사용일을 담는다.
   - 비밀번호를 한 번도 쓰지 않았으면 `password_last_changed`(비밀번호 설정일)를 기준으로 한다.
   - 액세스 키를 한 번도 쓰지 않았으면 `access_key_N_last_rotated`(키 생성일)를 기준으로 한다.
 - 해당 없음: 활성 자격증명이 하나도 없는 사용자는 대상에서 제외한다. 대상 사용자가 없으면 `NOT_APPLICABLE`.
@@ -70,7 +70,7 @@ KISA 항목코드는 2026 주요정보통신기반시설 상세가이드 XII. �
 ### IAM-006 액세스 키 교체 주기 초과
 - 심각도: medium
 - API: 자격증명 보고서
-- 판정: 활성 액세스 키의 `last_rotated`가 `iam.access_key_rotation_days`(기본 90일)를 초과하면 FAIL. 키별 finding이며 `resource`는 `<사용자 ARN>#access_key_<번호>`. 루트 키는 IAM-002가 다룬다.
+- 판정: 활성 액세스 키의 `last_rotated`가 `aws.iam.access_key_rotation_days`(기본 90일)를 초과하면 FAIL. 키별 finding이며 `resource`는 `<사용자 ARN>#access_key_<번호>`. 루트 키는 IAM-002가 다룬다.
 - ISMS-P(초안): 2.10.2 클라우드 보안 (Access Key 관리 절차), 2.5.3 사용자 인증
 - KISA: 대응 항목 없음
 
@@ -92,7 +92,7 @@ KISA 항목코드는 2026 주요정보통신기반시설 상세가이드 XII. �
 ### IAM-008 루트 계정 최근 사용
 - 심각도: high
 - API: 자격증명 보고서
-- 판정: `<root_account>` 행의 `password_last_used`, `access_key_1_last_used_date`, `access_key_2_last_used_date` 중 가장 최근 값이 `iam.root_recent_use_days`(기본 90일) 이내이면 `REVIEW`. 그 외(사용 이력 없음 포함)는 PASS. evidence에 마지막 사용 시각을 담는다.
+- 판정: `<root_account>` 행의 `password_last_used`, `access_key_1_last_used_date`, `access_key_2_last_used_date` 중 가장 최근 값이 `aws.iam.root_recent_use_days`(기본 90일) 이내이면 `REVIEW`. 그 외(사용 이력 없음 포함)는 PASS. evidence에 마지막 사용 시각을 담는다.
 - 해당 없음: 루트 자격증명이 없는 계정은 `NOT_APPLICABLE` (IAM-001과 같은 판별).
 - 사용 이력 확인 불가: 루트 비밀번호가 있는데 `password_last_used`가 `no_information`이면 `REVIEW` (사용자 결정, 2026-10-14). 실습 계정에서 루트로 로그인한 직후에도 `no_information`이었으므로 "사용 안 함"으로 보지 않는다.
 - 오류: 자격증명 보고서에 루트 행이 없으면 ERROR.
@@ -125,14 +125,14 @@ KISA 항목코드는 2026 주요정보통신기반시설 상세가이드 XII. �
 ### IAM-010 인스턴스 생성·접근 권한 보유 주체 현황
 - 심각도: medium
 - API: `iam:GetAccountAuthorizationDetails`
-- 대상 작업: `iam.instance_actions` (기본: `ec2:RunInstances`, `ec2:TerminateInstances`, `ec2:StartInstances`, `ec2:StopInstances`, `ec2:ModifyInstanceAttribute`, `ssm:StartSession`, `ssm:SendCommand`, `ec2-instance-connect:SendSSHPublicKey`, `ec2-instance-connect:SendSerialConsoleSSHPublicKey`)
+- 대상 작업: `aws.iam.instance_actions` (기본: `ec2:RunInstances`, `ec2:TerminateInstances`, `ec2:StartInstances`, `ec2:StopInstances`, `ec2:ModifyInstanceAttribute`, `ssm:StartSession`, `ssm:SendCommand`, `ec2-instance-connect:SendSSHPublicKey`, `ec2-instance-connect:SendSerialConsoleSSHPublicKey`)
 - ISMS-P(초안): 2.5.5 특수 계정 및 권한 관리, 2.6.2 정보시스템 접근, 2.10.2 클라우드 보안
 - KISA: CA-05 인스턴스 서비스 정책 관리 (상, 858쪽) — 근거 수준: 직접 ("인스턴스 생성, 삭제, 수정 등에 대한 접근 권한을 설정")
 
 ### IAM-011 네트워크 리소스 변경 권한 보유 주체 현황
 - 심각도: medium
 - API: `iam:GetAccountAuthorizationDetails`
-- 대상 작업: `iam.network_actions` (기본: 보안그룹 생성·삭제·규칙 변경, 네트워크 ACL 항목, VPC·서브넷·라우팅·인터넷/NAT 게이트웨이·피어링·탄력적 IP 연결, ELB 생성·삭제·리스너, Route 53 호스팅 영역·레코드 변경)
+- 대상 작업: `aws.iam.network_actions` (기본: 보안그룹 생성·삭제·규칙 변경, 네트워크 ACL 항목, VPC·서브넷·라우팅·인터넷/NAT 게이트웨이·피어링·탄력적 IP 연결, ELB 생성·삭제·리스너, Route 53 호스팅 영역·레코드 변경)
 - ISMS-P(초안): 2.5.5 특수 계정 및 권한 관리, 2.10.2 클라우드 보안
 - KISA: CA-06 네트워크 서비스 정책 관리 (상, 859쪽) — 근거 수준: 직접 ("네트워크 리소스 생성, 삭제, 수정 등에 대한 접근 권한을 설정")
 
@@ -175,7 +175,7 @@ KISA 항목코드는 2026 주요정보통신기반시설 상세가이드 XII. �
 ### S3-005 서버 액세스 로깅 미설정
 - 심각도: low
 - API: `s3:GetBucketLogging`
-- 판정: `LoggingEnabled`가 있으면 PASS. 로그 저장 버킷 자신은 제외 옵션 제공: `s3.exclude_log_target_buckets`(기본 false)를 켜면 다른 버킷의 로그를 받는 버킷은 `NOT_APPLICABLE`.
+- 판정: `LoggingEnabled`가 있으면 PASS. 로그 저장 버킷 자신은 제외 옵션 제공: `aws.s3.exclude_log_target_buckets`(기본 false)를 켜면 다른 버킷의 로그를 받는 버킷은 `NOT_APPLICABLE`.
 - 비고: CloudTrail S3 데이터 이벤트로 버킷 접근을 기록하는 경우도 이 룰에서는 FAIL이다. 룰은 `s3` 스냅샷만 보기 때문이다. 그런 경우의 재판단은 에이전트 추가 조사(`kompass investigate`)로 다룬다 (ADR-015).
 - ISMS-P(초안): 2.9.4 로그 및 접속기록 관리, 2.10.2 클라우드 보안
 - KISA: CA-16 오브젝트 스토리지 버킷 로깅 설정 (중, 869쪽) — 근거 수준: 직접 ("Object 스토리지 버킷 로깅 설정")
@@ -223,7 +223,7 @@ finding 단위: SG 룰은 보안그룹별, VPC-001은 VPC별, VPC-002는 공인 
 ### SG-001 관리 포트 전체 개방
 - 심각도: critical
 - API: `ec2:DescribeSecurityGroups`
-- 판정: `ec2.admin_ports`(기본 22, 3389)를 포함하는 인바운드 규칙이 0.0.0.0/0 또는 ::/0에 열려 있으면 FAIL.
+- 판정: `aws.ec2.admin_ports`(기본 22, 3389)를 포함하는 인바운드 규칙이 0.0.0.0/0 또는 ::/0에 열려 있으면 FAIL.
 - ISMS-P(초안): 2.6.1 네트워크 접근, 2.6.6 원격접근 통제, 2.10.1 보안시스템 운영, 2.10.2 클라우드 보안
 - KISA: CA-09 접근 제어 설정 관리 (상, 862쪽) — 근거 수준: 직접 ("불필요한 방화벽 규칙(또는 보안그룹 규칙)")
 
@@ -237,7 +237,7 @@ finding 단위: SG 룰은 보안그룹별, VPC-001은 VPC별, VPC-002는 공인 
 ### SG-003 데이터베이스 포트 전체 개방
 - 심각도: high
 - API: `ec2:DescribeSecurityGroups`
-- 판정: `ec2.db_ports` 중 하나라도 포함하는 인바운드 규칙이 0.0.0.0/0 또는 ::/0에 열려 있으면 FAIL
+- 판정: `aws.ec2.db_ports` 중 하나라도 포함하는 인바운드 규칙이 0.0.0.0/0 또는 ::/0에 열려 있으면 FAIL
 - ISMS-P(초안): 2.6.1 네트워크 접근, 2.6.4 데이터베이스 접근, 2.10.1 보안시스템 운영, 2.10.2 클라우드 보안
 - KISA: CA-09 접근 제어 설정 관리 (상, 862쪽) — 근거 수준: 직접 ("불필요한 방화벽 규칙(또는 보안그룹 규칙)")
 
@@ -295,7 +295,7 @@ finding 단위: SG 룰은 보안그룹별, VPC-001은 VPC별, VPC-002는 공인 
   - `IsMultiRegionTrail == true`
   - `GetTrailStatus.IsLogging == true`
   - 관리 이벤트 기록: 기본 이벤트 선택기는 `IncludeManagementEvents == true`, 고급 이벤트 선택기는 `eventCategory = Management`인 선택기가 있음.
-  - 읽기 이벤트: `cloudtrail.require_read_events`(기본 true)이면 읽기·쓰기 모두 기록해야 한다 (기본 선택기 `ReadWriteType == "All"`, 고급 선택기 `readOnly` 필터 없음). false이면 쓰기 이벤트만 기록해도 된다.
+  - 읽기 이벤트: `aws.cloudtrail.require_read_events`(기본 true)이면 읽기·쓰기 모두 기록해야 한다 (기본 선택기 `ReadWriteType == "All"`, 고급 선택기 `readOnly` 필터 없음). false이면 쓰기 이벤트만 기록해도 된다.
 - evidence: 추적별 `LatestDeliveryError`, `LatestDeliveryTime`을 남긴다. 로그가 S3로 전달되지 못하고 있는 상태를 검토자가 볼 수 있게 하기 위해서다.
 - 확인됨 (실습 계정, 2026-10-13):
   - `LatestDeliveryError`는 오류가 없으면 키 자체가 없다 (`None`이 아니다).
@@ -312,7 +312,7 @@ finding 단위: SG 룰은 보안그룹별, VPC-001은 VPC별, VPC-002는 공인 
 ### CT-002 CloudTrail 로그 버킷 보존 기간 부족
 - 심각도: medium
 - API: `cloudtrail:DescribeTrails`, `s3:GetBucketLocation`, `s3:GetBucketLifecycleConfiguration` (CloudTrail collector가 추적 버킷에 대해 수집, ADR-043)
-- 판정: 추적이 로그를 보내는 S3 버킷마다, 추적 로그 경로(`<S3KeyPrefix>/AWSLogs/`)와 겹치는 활성(`Status == "Enabled"`) 수명주기 규칙이 `logs.min_retention_days`(기본 365일)보다 짧은 `Expiration.Days`를 가지면 FAIL. 날짜 지정 삭제(`Expiration.Date`)도 보존 일수를 보장할 수 없으므로 FAIL. 삭제 규칙이 없으면(수명주기 설정 없음 포함) PASS. 버킷별 finding.
+- 판정: 추적이 로그를 보내는 S3 버킷마다, 추적 로그 경로(`<S3KeyPrefix>/AWSLogs/`)와 겹치는 활성(`Status == "Enabled"`) 수명주기 규칙이 `aws.logs.min_retention_days`(기본 365일)보다 짧은 `Expiration.Days`를 가지면 FAIL. 날짜 지정 삭제(`Expiration.Date`)도 보존 일수를 보장할 수 없으므로 FAIL. 삭제 규칙이 없으면(수명주기 설정 없음 포함) PASS. 버킷별 finding.
 - 경로 겹침: 규칙 접두사(`Filter.Prefix`, `Filter.And.Prefix`, 옛 형식 `Prefix`, 없으면 버킷 전체)가 로그 경로의 앞부분이거나 로그 경로가 규칙 접두사의 앞부분이면 겹친다고 본다. 태그·크기 조건은 보지 않는다 (보수적으로 겹친다고 본다).
 - 해당 없음: S3로 로그를 보내는 추적이 없으면 `NOT_APPLICABLE`.
 - 버킷 없음: 버킷 조회(`GetBucketLocation`, `GetBucketLifecycleConfiguration`)가 `NoSuchBucket`이면 로그를 보존할 곳이 없으므로 FAIL ("추적 로그 버킷이 존재하지 않음"). 권한 오류와 달리 버킷이 없다는 확정된 사실이다 (ADR-056).
@@ -330,8 +330,8 @@ finding 단위: SG 룰은 보안그룹별, VPC-001은 VPC별, VPC-002는 공인 
 - 판정 대상: 리전마다 보안 로그 그룹만 본다.
   - 같은 계정·리전의 CloudTrail 추적이 보내는 그룹 (`CloudWatchLogsLogGroupArn`)
   - VPC 흐름 로그가 보내는 그룹 (`LogDestinationType == "cloud-watch-logs"`)
-  - 이름이 `logs.security_log_group_prefixes`(기본 `/aws/rds/`)로 시작하는 그룹
-- 판정: `retentionInDays`가 `logs.min_retention_days`(기본 365일) 미만이면 FAIL, 이상이면 PASS. 키가 없으면(영구 보관) PASS. 추적·흐름 로그가 가리키는 그룹이 없으면 로그가 저장되지 않으므로 FAIL. 로그 그룹별 finding.
+  - 이름이 `aws.logs.security_log_group_prefixes`(기본 `/aws/rds/`)로 시작하는 그룹
+- 판정: `retentionInDays`가 `aws.logs.min_retention_days`(기본 365일) 미만이면 FAIL, 이상이면 PASS. 키가 없으면(영구 보관) PASS. 추적·흐름 로그가 가리키는 그룹이 없으면 로그가 저장되지 않으므로 FAIL. 로그 그룹별 finding.
 - 해당 없음: 리전에 보안 로그 그룹이 없으면 리전 단위 `NOT_APPLICABLE` (evidence에 전체 로그 그룹 수).
 - 오류: 로그 그룹 목록, 흐름 로그 목록, 추적 목록 중 하나라도 수집하지 못하면 그 리전은 ERROR (보안 로그 그룹을 빠뜨릴 수 있으므로).
 - 비고: Lambda 실행 로그 등 보안 로그로 확인되지 않는 그룹은 판정하지 않는다. 기관이 보안 로그로 쓰는 그룹이 더 있으면 접두사를 설정에 더한다.
@@ -375,7 +375,7 @@ ADR-039. 점검 리전(`ScanContext.regions`)마다 `rds:DescribeDBInstances`와
 ### RDS-004 자동 백업 보존 기간 부족
 - 심각도: medium
 - API: `rds:DescribeDBInstances`, `rds:DescribeDBClusters`
-- 판정: 클러스터에 속하지 않은 인스턴스와 클러스터마다 `BackupRetentionPeriod`가 `rds.min_backup_retention_days`(기본 7일) 이상이면 PASS, 미만이면 FAIL. 0은 자동 백업 꺼짐이다.
+- 판정: 클러스터에 속하지 않은 인스턴스와 클러스터마다 `BackupRetentionPeriod`가 `aws.rds.min_backup_retention_days`(기본 7일) 이상이면 PASS, 미만이면 FAIL. 0은 자동 백업 꺼짐이다.
 - 제외: 읽기 전용 복제본(`ReadReplicaSourceDBInstanceIdentifier`가 있는 인스턴스)은 원본의 백업을 따르고 엔진에 따라 자동 백업을 켤 수 없으므로 `NOT_APPLICABLE`.
 - 비고: RDS 자동 백업만 본다. AWS Backup 계획으로 백업하는 경우는 BKP-001~003이 따로 판정한다 (룰은 스냅샷 하나만 본다, ADR-015). 백업·복구 절차는 증적 요청 목록으로 확인한다.
 - ISMS-P(초안): 2.9.3 백업 및 복구관리, 2.10.2 클라우드 보안
@@ -435,7 +435,7 @@ ADR-052. 점검 리전마다 ALB·NLB는 `elbv2:DescribeLoadBalancers`·`Describ
 ### ELB-002 로드 밸런서 TLS 정책 취약
 - 심각도: medium
 - API: `elbv2:DescribeListeners`, `elbv2:DescribeSSLPolicies`, `elb:DescribeLoadBalancers`, `elb:DescribeLoadBalancerPolicies`
-- 판정: HTTPS·TLS·SSL 리스너마다 보안 정책이 허용하는 프로토콜을 기준값 `elb.min_tls_version`(기본 `TLSv1.2`)과 비교한다. 기준보다 낮은 프로토콜(SSLv3·TLSv1·TLSv1.1 등)이 하나라도 있으면 FAIL, 없으면 PASS. TLS 리스너가 없는 로드 밸런서는 `NOT_APPLICABLE`.
+- 판정: HTTPS·TLS·SSL 리스너마다 보안 정책이 허용하는 프로토콜을 기준값 `aws.elb.min_tls_version`(기본 `TLSv1.2`)과 비교한다. 기준보다 낮은 프로토콜(SSLv3·TLSv1·TLSv1.1 등)이 하나라도 있으면 FAIL, 없으면 PASS. TLS 리스너가 없는 로드 밸런서는 `NOT_APPLICABLE`.
   - ALB·NLB: 리스너의 `SslPolicy` → `DescribeSSLPolicies`의 `SslProtocols`
   - Classic: 리스너 `PolicyNames` 중 `SSLNegotiationPolicyType` 정책 → 값이 `true`인 `Protocol-…` 속성
 - 정책 이름을 목록으로 두지 않는다. AWS가 돌려준 정책 내용으로 판정하므로 새 정책이 나와도 룰을 고칠 필요가 없다.
@@ -492,7 +492,7 @@ ADR-054. 점검 리전마다 `backup:ListBackupPlans`·`backup:GetBackupPlan`(�
 ### BKP-002 AWS Backup 보존 기간 부족
 - 심각도: medium
 - API: `backup:ListBackupPlans`, `backup:GetBackupPlan`
-- 판정: 계획마다 규칙의 `Lifecycle.DeleteAfterDays`를 `backup.min_retention_days`(기본 7일, RDS-004와 같은 기준)와 비교한다. 기준보다 짧은 규칙이 하나라도 있으면 FAIL, 없으면 PASS. `DeleteAfterDays`가 없으면 무기한 보관이라 충족이다. 계획별 finding, resource는 `backup-plan:<계획 이름>`.
+- 판정: 계획마다 규칙의 `Lifecycle.DeleteAfterDays`를 `aws.backup.min_retention_days`(기본 7일, RDS-004와 같은 기준)와 비교한다. 기준보다 짧은 규칙이 하나라도 있으면 FAIL, 없으면 PASS. `DeleteAfterDays`가 없으면 무기한 보관이라 충족이다. 계획별 finding, resource는 `backup-plan:<계획 이름>`.
 - 이벤트 기준 삭제: 기준보다 짧은 규칙은 없지만 `Lifecycle.DeleteAfterEvent`(`DELETE_AFTER_COPY`, 복사 뒤 원본 삭제)가 있는 규칙이 있으면 REVIEW. 남는 복사본의 보존 기간은 다른 저장소의 설정이다.
 - 해당 없음: 계획이 없는 리전, 규칙이 없는 계획은 `NOT_APPLICABLE`.
 - 오류: 계획 목록을 수집하지 못하면 리전 ERROR. 계획 상세를 수집하지 못하면 그 계획 ERROR.
@@ -503,7 +503,7 @@ ADR-054. 점검 리전마다 `backup:ListBackupPlans`·`backup:GetBackupPlan`(�
 ### BKP-003 AWS Backup 최근 백업 없음
 - 심각도: medium
 - API: `backup:ListProtectedResources` (BKP-001과 같은 계획 데이터)
-- 판정: AWS Backup으로 백업된 리소스마다 `LastBackupTime`이 수집 시각 기준 `backup.max_backup_age_days`(기본 7일) 이내이면 PASS, 더 오래되었으면 FAIL. resource는 리소스 ARN.
+- 판정: AWS Backup으로 백업된 리소스마다 `LastBackupTime`이 수집 시각 기준 `aws.backup.max_backup_age_days`(기본 7일) 이내이면 PASS, 더 오래되었으면 FAIL. resource는 리소스 ARN.
 - 백업된 리소스 없음: 리전에 리소스 선택이 있는 계획이 있으면 FAIL("계획은 있으나 백업이 수행되지 않음"), 계획이 없거나 선택이 없는 계획뿐이면 `NOT_APPLICABLE` (BKP-001이 판정). 선택을 수집하지 못한 계획이 있으면 ERROR.
 - 오류: 보호 리소스 목록을 수집하지 못하면 리전 ERROR. `LastBackupTime`이 없으면 그 리소스 ERROR. 시간대 없는 값 등 해석할 수 없는 날짜는 실행을 멈춘다 (ADR-023).
 - evidence: 리소스 종류, 마지막 백업 시각, 경과 일수, 적용한 기준값, 마지막 백업 저장소.

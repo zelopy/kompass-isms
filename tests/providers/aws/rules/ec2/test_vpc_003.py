@@ -1,8 +1,8 @@
 """VPC-003 VPC 흐름 로그 미설정."""
 
-from kompass.config import Settings
 from kompass.core.models import Finding, Status
 from kompass.providers.aws.rules.ec2.vpc_003_flow_logs import Vpc003FlowLogs
+from kompass.providers.aws.settings import AwsSettings
 from tests.providers.aws.rules.ec2.data import (
     REGION,
     collect_error,
@@ -17,7 +17,7 @@ VPC003 = Vpc003FlowLogs()
 
 
 def _run(data: dict[str, object], *errors: object) -> list[Finding]:
-    return VPC003.evaluate(snapshot({REGION: data}, errors=tuple(errors)), Settings())  # type: ignore[arg-type]
+    return VPC003.evaluate(snapshot({REGION: data}, errors=tuple(errors)), AwsSettings())  # type: ignore[arg-type]
 
 
 def _one(data: dict[str, object]) -> Finding:

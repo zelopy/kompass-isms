@@ -7,10 +7,10 @@ Identity Center가 만든 역할(`/aws-reserved/sso.amazonaws.com/`)이 있으�
 
 from typing import Any, ClassVar
 
-from kompass.config import Settings
 from kompass.core.models import Finding, Severity, Snapshot, Status
 from kompass.core.rules.base import ACCOUNT_RESOURCE, BaseRule
 from kompass.providers.aws.rules.iam import _iam
+from kompass.providers.aws.settings import AwsSettings
 
 _SSO_ROLE_PATH = "/aws-reserved/sso.amazonaws.com/"
 _SECTIONS = (
@@ -21,13 +21,13 @@ _SECTIONS = (
 )
 
 
-class Iam009ExternalIdentity(BaseRule):
+class Iam009ExternalIdentity(BaseRule[AwsSettings]):
     id: ClassVar[str] = "IAM-009"
     service: ClassVar[str] = "iam"
     title: ClassVar[str] = "외부 자격증명 공급자 사용 (MFA 확인 필요)"
     severity: ClassVar[Severity] = Severity.MEDIUM
 
-    def evaluate(self, snapshot: Snapshot, settings: Settings) -> list[Finding]:
+    def evaluate(self, snapshot: Snapshot, settings: AwsSettings) -> list[Finding]:
         data = snapshot.data
         found: list[tuple[str, str, dict[str, Any]]] = []
         for provider in data.get("saml_providers") or []:

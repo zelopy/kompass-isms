@@ -7,6 +7,7 @@ from typing import Any
 
 from kompass.core.models import Finding, Snapshot, Status
 from kompass.core.rules.base import ACCOUNT_RESOURCE, BaseRule, errors_evidence
+from kompass.providers.aws.settings import AwsSettings
 
 PLAN_OPERATIONS = ("backup:ListBackupPlans", "backup:GetBackupPlan")
 SELECTION_OPERATIONS = ("backup:ListBackupSelections", "backup:GetBackupSelection")
@@ -37,7 +38,7 @@ def region_errors(
     )
 
 
-class BackupRule(BaseRule):
+class BackupRule(BaseRule[AwsSettings]):
     service = "backup"
 
     def region_finding(

@@ -1,8 +1,8 @@
 """SG-004 사용 중인 기본 보안그룹에 규칙 존재."""
 
-from kompass.config import Settings
 from kompass.core.models import Finding, Severity, Status
 from kompass.providers.aws.rules.ec2.sg_004_default_group_in_use import Sg004DefaultGroupInUse
+from kompass.providers.aws.settings import AwsSettings
 from tests.providers.aws.rules.ec2.data import (
     REGION,
     collect_error,
@@ -31,7 +31,7 @@ def _findings(
     groups: list[dict[str, object]], interfaces: list[dict[str, object]]
 ) -> list[Finding]:
     data = snapshot({REGION: region(security_groups=groups, network_interfaces=interfaces)})
-    return RULE.evaluate(data, Settings())
+    return RULE.evaluate(data, AwsSettings())
 
 
 def test_fail_default_rules_in_use() -> None:
@@ -71,7 +71,7 @@ def test_error_when_usage_unknown() -> None:
         {REGION: region(security_groups=[_default()], missing=("network_interfaces",))},
         errors=(collect_error("ec2:DescribeNetworkInterfaces"),),
     )
-    [finding] = RULE.evaluate(data, Settings())
+    [finding] = RULE.evaluate(data, AwsSettings())
     assert finding.status == Status.ERROR
     assert finding.resource == "sg-d"
 
@@ -80,7 +80,7 @@ def test_pass_without_rules_even_if_usage_unknown() -> None:
     data = snapshot(
         {REGION: region(security_groups=[_default(False, False)], missing=("network_interfaces",))}
     )
-    [finding] = RULE.evaluate(data, Settings())
+    [finding] = RULE.evaluate(data, AwsSettings())
     assert finding.status == Status.PASS
 
 
@@ -89,7 +89,7 @@ def test_error_when_groups_not_collected() -> None:
         {REGION: region(missing=("security_groups",))},
         errors=(collect_error("ec2:DescribeSecurityGroups"),),
     )
-    [finding] = RULE.evaluate(data, Settings())
+    [finding] = RULE.evaluate(data, AwsSettings())
     assert finding.status == Status.ERROR
     assert finding.resource == "account"
 

@@ -6,9 +6,9 @@
 
 from typing import Any, ClassVar
 
-from kompass.config import Settings
 from kompass.core.models import Severity, Status
 from kompass.providers.aws.rules.rds._rds import RdsRule, Target
+from kompass.providers.aws.settings import AwsSettings
 
 
 class Rds003LogExports(RdsRule):
@@ -16,7 +16,7 @@ class Rds003LogExports(RdsRule):
     title: ClassVar[str] = "데이터베이스 로그 내보내기 미설정"
     severity: ClassVar[Severity] = Severity.MEDIUM
 
-    def _assess(self, target: Target, settings: Settings) -> tuple[Status, str, dict[str, Any]]:
+    def _assess(self, target: Target, settings: AwsSettings) -> tuple[Status, str, dict[str, Any]]:
         exports = list(target.item.get("EnabledCloudwatchLogsExports") or [])
         evidence = {"log_exports": exports}
         if exports:

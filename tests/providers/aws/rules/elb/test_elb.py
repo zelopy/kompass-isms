@@ -4,10 +4,10 @@ from typing import Any
 
 import pytest
 
-from kompass.config import Settings
 from kompass.core.models import CollectError, Finding, Status
 from kompass.providers.aws.rules.elb.elb_001_plaintext_listener import Elb001PlaintextListener
 from kompass.providers.aws.rules.elb.elb_002_tls_policy import Elb002TlsPolicy
+from kompass.providers.aws.settings import AwsSettings
 from tests.providers.aws.rules.elb.data import (
     MODERN_POLICY,
     OLD_POLICY,
@@ -37,10 +37,10 @@ def _run(
     rule_obj: Any,
     data: dict[str, Any],
     *errors: CollectError,
-    settings: Settings | None = None,
+    settings: AwsSettings | None = None,
 ) -> list[Finding]:
     findings: list[Finding] = rule_obj.evaluate(
-        snapshot({REGION: data}, errors), settings or Settings()
+        snapshot({REGION: data}, errors), settings or AwsSettings()
     )
     return findings
 
@@ -264,7 +264,7 @@ def test_elb002_unknown_protocol_is_error() -> None:
 
 
 def test_elb002_min_version_from_settings() -> None:
-    settings = Settings.model_validate({"elb": {"min_tls_version": "TLSv1.3"}})
+    settings = AwsSettings.model_validate({"elb": {"min_tls_version": "TLSv1.3"}})
     finding = _one(ELB002, region([load_balancer("web", [HTTPS_443])]), settings=settings)
     assert finding.status == Status.FAIL
     assert finding.evidence["listeners"][0]["weak_protocols"] == ["TLSv1.2"]

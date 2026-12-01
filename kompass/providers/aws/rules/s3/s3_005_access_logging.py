@@ -6,9 +6,9 @@ CloudTrail S3 데이터 이벤트로 대신하는 경우도 이 룰에서는 FAI
 
 from typing import Any, ClassVar
 
-from kompass.config import Settings
 from kompass.core.models import Finding, Severity, Snapshot, Status
 from kompass.providers.aws.rules.s3._buckets import MISSING, BucketRule
+from kompass.providers.aws.settings import AwsSettings
 
 
 def _log_sources(snapshot: Snapshot) -> dict[str, list[str]]:
@@ -29,7 +29,7 @@ class S3005AccessLogging(BucketRule):
     def judge(
         self,
         snapshot: Snapshot,
-        settings: Settings,
+        settings: AwsSettings,
         name: str,
         region: str | None,
         details: dict[str, Any],

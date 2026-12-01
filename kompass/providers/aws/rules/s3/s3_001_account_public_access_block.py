@@ -2,7 +2,6 @@
 
 from typing import Any, ClassVar
 
-from kompass.config import Settings
 from kompass.core.models import Finding, Severity, Snapshot, Status
 from kompass.core.rules.base import ACCOUNT_RESOURCE, BaseRule, errors_evidence, errors_for
 from kompass.providers.aws.rules.s3._buckets import (
@@ -11,15 +10,16 @@ from kompass.providers.aws.rules.s3._buckets import (
     account_block,
     all_blocked,
 )
+from kompass.providers.aws.settings import AwsSettings
 
 
-class S3001AccountPublicAccessBlock(BaseRule):
+class S3001AccountPublicAccessBlock(BaseRule[AwsSettings]):
     id: ClassVar[str] = "S3-001"
     service: ClassVar[str] = "s3"
     title: ClassVar[str] = "계정 수준 퍼블릭 액세스 차단 미설정"
     severity: ClassVar[Severity] = Severity.HIGH
 
-    def evaluate(self, snapshot: Snapshot, settings: Settings) -> list[Finding]:
+    def evaluate(self, snapshot: Snapshot, settings: AwsSettings) -> list[Finding]:
         config = account_block(snapshot)
         evidence: dict[str, Any]
         if config is MISSING:

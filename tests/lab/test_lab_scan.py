@@ -16,11 +16,10 @@ import pytest
 import yaml
 
 from kompass.providers.aws.session import open_scan
-from kompass.config import Settings
 from kompass.core.models import Finding, Snapshot
 from kompass.pipeline import collect, evaluate_scan
 from kompass.core.snapshots import SnapshotStore, load_scan
-from kompass.providers.registry import AWS
+from kompass.providers.registry import AWS, default_settings
 
 LAB = Path(__file__).parents[2] / "lab"
 EXPECTED = LAB / "expected.yaml"
@@ -119,7 +118,7 @@ def test_lab_scan_matches_expected(expected: dict[str, Any], tmp_path: Path) -> 
 
     result = collect(AWS, scan, store)
     _, snapshots = load_scan(result.scan_path)
-    _, report = evaluate_scan(AWS, result.scan_path, Settings())
+    _, report = evaluate_scan(AWS, result.scan_path, default_settings())
 
     collect_errors = {s: [e.operation for e in snap.errors] for s, snap in snapshots.items()}
     assert all(not ops for ops in collect_errors.values()), f"수집 실패: {collect_errors}"

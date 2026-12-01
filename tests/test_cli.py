@@ -159,15 +159,28 @@ def test_evaluate_latest_scan(aws: None, store: Path) -> None:
     assert "판정 기준: 기본값" in result.output
 
 
-def test_evaluate_uses_config_file(aws: None, store: Path, tmp_path: Path) -> None:
+@pytest.mark.parametrize(
+    ("text", "legacy"),
+    [
+        ("aws:\n  ec2:\n    admin_ports: [2222]\n", False),
+        # 이전 버전의 모양도 같은 결과를 내고, aws: 아래로 옮기라고 안내만 한다 (ADR-057)
+        ("ec2:\n  admin_ports: [2222]\n", True),
+    ],
+)
+def test_evaluate_uses_config_file(
+    aws: None, store: Path, tmp_path: Path, text: str, legacy: bool
+) -> None:
     config = tmp_path / "kompass.yaml"
-    config.write_text("ec2:\n  admin_ports: [2222]\n", encoding="utf-8")
+    config.write_text(text, encoding="utf-8")
     result = runner.invoke(app, _scan_args(store))
     assert result.exit_code == 0
     assert "판정 기준: kompass.yaml" in result.output  # 현재 디렉터리의 kompass.yaml
+    assert ("aws: 아래로 옮겨 주십시오" in result.output) is legacy
     [findings] = (store / "findings" / "aws" / "123456789012").glob("*.findings.json")
     report = json.loads(findings.read_text(encoding="utf-8"))
+    # 판정 결과에 남는 기준값은 AWS 기준값 그대로다 (형식이 바뀌기 전과 같은 모양)
     assert report["settings"]["ec2"]["admin_ports"] == [2222]
+    assert "aws" not in report["settings"] and "llm" not in report["settings"]
 
 
 # --- 오류 ---

@@ -3,11 +3,11 @@
 from datetime import UTC, datetime
 from typing import Any
 
-from kompass.config import LogsSettings, Settings
 from kompass.core.models import CollectError, Finding, Snapshot, Status
 from kompass.providers.aws.rules.logs.log_001_security_log_retention import (
     Log001SecurityLogRetention,
 )
+from kompass.providers.aws.settings import AwsSettings, LogsSettings
 
 RULE = Log001SecurityLogRetention()
 ACCOUNT = "123456789012"
@@ -39,7 +39,7 @@ def _run(
     flows: list[dict[str, Any]] | None = None,
     trails: list[dict[str, Any]] | None = None,
     errors: tuple[CollectError, ...] = (),
-    settings: Settings | None = None,
+    settings: AwsSettings | None = None,
 ) -> list[Finding]:
     region: dict[str, Any] = {"flow_log_groups": flows or []}
     if groups is not None:
@@ -55,7 +55,7 @@ def _run(
         data=data,
         errors=errors,
     )
-    return RULE.evaluate(snapshot, settings or Settings())
+    return RULE.evaluate(snapshot, settings or AwsSettings())
 
 
 def _statuses(findings: list[Finding]) -> dict[str, Status]:
@@ -86,7 +86,7 @@ def test_security_groups_are_judged_and_others_ignored() -> None:
 
 
 def test_threshold_and_prefixes_from_settings() -> None:
-    settings = Settings(
+    settings = AwsSettings(
         logs=LogsSettings(min_retention_days=30, security_log_group_prefixes=("/aws/lambda/",))
     )
     findings = _run([group("/aws/lambda/app", 30), group("/aws/rds/x", 1)], settings=settings)

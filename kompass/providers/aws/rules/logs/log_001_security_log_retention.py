@@ -8,9 +8,9 @@
 
 from typing import Any, ClassVar
 
-from kompass.config import Settings
 from kompass.core.models import Finding, Severity, Snapshot, Status
 from kompass.core.rules.base import ACCOUNT_RESOURCE, BaseRule, errors_evidence
+from kompass.providers.aws.settings import AwsSettings
 
 
 def _parse_group_arn(arn: str) -> tuple[str, str, str] | None:
@@ -22,13 +22,13 @@ def _parse_group_arn(arn: str) -> tuple[str, str, str] | None:
     return parts[3], parts[4], name.removesuffix(":*")
 
 
-class Log001SecurityLogRetention(BaseRule):
+class Log001SecurityLogRetention(BaseRule[AwsSettings]):
     id: ClassVar[str] = "LOG-001"
     service: ClassVar[str] = "logs"
     title: ClassVar[str] = "보안 로그 보존 기간 부족"
     severity: ClassVar[Severity] = Severity.MEDIUM
 
-    def evaluate(self, snapshot: Snapshot, settings: Settings) -> list[Finding]:
+    def evaluate(self, snapshot: Snapshot, settings: AwsSettings) -> list[Finding]:
         trails = snapshot.data.get("trail_log_groups")
         findings: list[Finding] = []
         for region, data in snapshot.data.get("regions", {}).items():
@@ -45,7 +45,7 @@ class Log001SecurityLogRetention(BaseRule):
         region: str,
         data: dict[str, Any],
         trails: list[dict[str, Any]],
-        settings: Settings,
+        settings: AwsSettings,
     ) -> list[Finding]:
         sources: dict[str, list[dict[str, Any]]] = {}
         for trail in trails:

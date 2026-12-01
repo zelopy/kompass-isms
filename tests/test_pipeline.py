@@ -9,7 +9,7 @@ import boto3
 import pytest
 from moto import mock_aws
 
-from kompass.config import ConfigError, Settings, load_settings
+from kompass.config import ConfigError, load_settings
 from kompass.core.models import EvaluationReport, Finding, Severity, Status
 from kompass.core.snapshots import SnapshotStore, Target
 from kompass.pipeline import (
@@ -26,7 +26,8 @@ from kompass.providers.aws.collectors.iam import IamCollector
 from kompass.providers.aws.guard import read_only_session
 from kompass.providers.aws.provider import COLLECTORS
 from kompass.providers.aws.session import ScanContext
-from kompass.providers.registry import AWS
+from kompass.providers.aws.settings import AwsSettings
+from kompass.providers.registry import AWS, default_settings, settings_models
 
 ACCOUNT = "123456789012"
 HOME = "ap-northeast-2"
@@ -65,7 +66,7 @@ def test_collect_and_evaluate_selected_services(aws: None, store: SnapshotStore)
     assert seen == ["ec2"]
     assert result.errors_by_service == {"ec2": 0}
 
-    manifest, report = evaluate_scan(AWS, result.scan_path, Settings())
+    manifest, report = evaluate_scan(AWS, result.scan_path, default_settings())
     assert manifest.scan_id == report.scan_id
     assert report.scope_id == ACCOUNT and report.provider == "aws"
     assert {f.rule_id for f in report.findings} >= {"SG-001", "VPC-001"}
@@ -80,7 +81,7 @@ def test_collect_all_services_by_default(
     # 자격증명 보고서 생성 대기를 테스트에서 실제로 기다리지 않는다
     monkeypatch.setitem(COLLECTORS, "iam", lambda: IamCollector(sleep=lambda _: None))
     result = collect(AWS, _scan(), store)
-    _, report = evaluate_scan(AWS, result.scan_path, Settings())
+    _, report = evaluate_scan(AWS, result.scan_path, default_settings())
     assert set(result.errors_by_service) == {
         "backup",
         "cloudtrail",
@@ -102,7 +103,7 @@ def test_unknown_service_rejected(aws: None, store: SnapshotStore) -> None:
 
 def test_report_round_trips(aws: None, store: SnapshotStore) -> None:
     result = collect(AWS, _scan(), store, ["ec2"])
-    _, report = evaluate_scan(AWS, result.scan_path, Settings())
+    _, report = evaluate_scan(AWS, result.scan_path, default_settings())
     path = write_report(report, default_findings_path(store, report))
     assert path == store.root / "findings" / "aws" / ACCOUNT / f"{report.scan_id}.findings.json"
     assert EvaluationReport.model_validate_json(path.read_text(encoding="utf-8")) == report
@@ -145,7 +146,7 @@ def test_v1_files_on_disk_still_evaluate_and_report(store: SnapshotStore) -> Non
     }
     (folder / "scan.json").write_text(json.dumps(manifest), encoding="utf-8")
 
-    loaded, report = evaluate_scan(AWS, folder, Settings())
+    loaded, report = evaluate_scan(AWS, folder, default_settings())
     assert (loaded.provider, loaded.scope_id) == ("aws", ACCOUNT)
     assert loaded.excluded_locations == {"eu-west-1": "AccessDenied: scp"}
     assert (report.provider, report.scope_id, report.format_version) == ("aws", ACCOUNT, 2)
@@ -217,38 +218,67 @@ def _write(tmp_path: Path, text: str) -> Path:
 
 
 def test_load_settings_default_when_no_file() -> None:
-    assert load_settings(None) == Settings()
+    settings = load_settings(None, settings_models())
+    assert settings == default_settings()
+    assert settings.for_provider("aws") == AwsSettings()
+    assert not settings.legacy_layout
 
 
-def test_load_settings_from_yaml(tmp_path: Path) -> None:
-    path = _write(tmp_path, "ec2:\n  admin_ports: [22, 2222]\ns3:\n  require_kms: true\n")
-    settings = load_settings(path)
-    assert settings.ec2.admin_ports == (22, 2222)
-    assert settings.s3.require_kms is True
-    assert settings.iam == Settings().iam
+@pytest.mark.parametrize(
+    ("text", "legacy"),
+    [
+        ("aws:\n  ec2:\n    admin_ports: [22, 2222]\n  s3:\n    require_kms: true\n", False),
+        # 형식이 바뀌기 전의 모양 (맨 위 서비스 키)도 AWS 기준값으로 읽는다 (ADR-057)
+        ("ec2:\n  admin_ports: [22, 2222]\ns3:\n  require_kms: true\n", True),
+    ],
+)
+def test_load_settings_from_yaml(tmp_path: Path, text: str, legacy: bool) -> None:
+    settings = load_settings(_write(tmp_path, text), settings_models())
+    aws = settings.for_provider("aws")
+    assert isinstance(aws, AwsSettings)
+    assert aws.ec2.admin_ports == (22, 2222)
+    assert aws.s3.require_kms is True
+    assert aws.iam == AwsSettings().iam
+    assert settings.legacy_layout is legacy
 
 
 def test_load_settings_empty_file(tmp_path: Path) -> None:
-    assert load_settings(_write(tmp_path, "")) == Settings()
+    assert load_settings(_write(tmp_path, ""), settings_models()) == default_settings()
+
+
+def test_llm_settings_stay_at_top_level(tmp_path: Path) -> None:
+    settings = load_settings(_write(tmp_path, "llm:\n  effort: low\n"), settings_models())
+    assert settings.llm.effort == "low"
+    assert not settings.legacy_layout
 
 
 @pytest.mark.parametrize(
     "text",
     [
-        "ec2:\n  admin_port: [22]\n",  # 오타 (정의되지 않은 키)
+        "aws:\n  ec2:\n    admin_port: [22]\n",  # 오타 (정의되지 않은 키)
+        "ec2:\n  admin_port: [22]\n",  # 예전 모양의 오타도 막는다
+        "ec22:\n  admin_ports: [22]\n",  # 모르는 섹션
         "- just\n- a list\n",  # 최상위가 키-값이 아님
         "ec2: [unclosed\n",  # YAML 문법 오류
-        "iam:\n  unused_credential_days: soon\n",  # 잘못된 값
+        "aws:\n  iam:\n    unused_credential_days: soon\n",  # 잘못된 값
+        "llm:\n",  # LLM 섹션이 비어 있음
     ],
 )
 def test_load_settings_rejects_bad_files(tmp_path: Path, text: str) -> None:
     with pytest.raises(ConfigError):
-        load_settings(_write(tmp_path, text))
+        load_settings(_write(tmp_path, text), settings_models())
+
+
+def test_mixed_layouts_are_rejected(tmp_path: Path) -> None:
+    # 같은 기준값이 두 곳에 있으면 어느 값을 적용했는지 모호하다
+    text = "ec2:\n  admin_ports: [2222]\naws:\n  ec2:\n    admin_ports: [22]\n"
+    with pytest.raises(ConfigError, match="함께 있습니다"):
+        load_settings(_write(tmp_path, text), settings_models())
 
 
 def test_load_settings_missing_file(tmp_path: Path) -> None:
     with pytest.raises(ConfigError):
-        load_settings(tmp_path / "absent.yaml")
+        load_settings(tmp_path / "absent.yaml", settings_models())
 
 
 # --- 해설 부착 ---

@@ -9,9 +9,9 @@
 
 from typing import Any, ClassVar
 
-from kompass.config import Settings
 from kompass.core.models import Finding, Severity, Snapshot, Status
 from kompass.core.rules.base import ACCOUNT_RESOURCE, BaseRule, errors_evidence
+from kompass.providers.aws.settings import AwsSettings
 
 _LIFECYCLE_OPERATIONS = frozenset({"s3:GetBucketLocation", "s3:GetBucketLifecycleConfiguration"})
 _NO_SUCH_BUCKET = "NoSuchBucket"
@@ -44,13 +44,13 @@ def _trail_state(trail: dict[str, Any], status: dict[str, Any]) -> dict[str, Any
     return {"trail": trail.get("Name"), "is_logging": is_logging}
 
 
-class Ct002LogBucketRetention(BaseRule):
+class Ct002LogBucketRetention(BaseRule[AwsSettings]):
     id: ClassVar[str] = "CT-002"
     service: ClassVar[str] = "cloudtrail"
     title: ClassVar[str] = "CloudTrail 로그 버킷 보존 기간 부족"
     severity: ClassVar[Severity] = Severity.MEDIUM
 
-    def evaluate(self, snapshot: Snapshot, settings: Settings) -> list[Finding]:
+    def evaluate(self, snapshot: Snapshot, settings: AwsSettings) -> list[Finding]:
         trails = snapshot.data.get("trails")
         if trails is None:
             errors = [e for e in snapshot.errors if e.operation == "cloudtrail:DescribeTrails"]

@@ -7,7 +7,6 @@
 
 from typing import Any, ClassVar
 
-from kompass.config import Settings
 from kompass.core.models import Severity, Snapshot, Status
 from kompass.core.rules.base import errors_evidence, errors_for
 from kompass.providers.aws.rules.elb._elb import (
@@ -18,6 +17,7 @@ from kompass.providers.aws.rules.elb._elb import (
     labels,
     worst,
 )
+from kompass.providers.aws.settings import AwsSettings
 
 TLS_LISTENERS = frozenset({"HTTPS", "TLS", "SSL"})
 PROTOCOL_ORDER = ("SSLv3", "TLSv1", "TLSv1.1", "TLSv1.2", "TLSv1.3")
@@ -38,7 +38,7 @@ class Elb002TlsPolicy(ElbRule):
         listeners: list[Listener],
         data: dict[str, Any],
         snapshot: Snapshot,
-        settings: Settings,
+        settings: AwsSettings,
     ) -> tuple[Status, str, dict[str, Any]]:
         minimum = settings.elb.min_tls_version
         tls = [x for x in listeners if x.protocol in TLS_LISTENERS]

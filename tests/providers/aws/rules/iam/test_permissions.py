@@ -2,10 +2,10 @@
 
 from typing import Any
 
-from kompass.config import Settings
 from kompass.core.models import Finding, Severity, Status
 from kompass.providers.aws.rules.iam.iam_007_admin_users import Iam007AdminUsers
 from kompass.providers.aws.rules.iam.iam_009_external_identity import Iam009ExternalIdentity
+from kompass.providers.aws.settings import AwsSettings
 from tests.providers.aws.rules.iam.data import (
     ACCOUNT,
     ADMIN_POLICY_ARN,
@@ -27,7 +27,7 @@ CUSTOM_ARN = f"arn:aws:iam::{ACCOUNT}:policy/wildcard"
 
 
 def _findings(rule: Any, **kwargs: Any) -> list[Finding]:
-    return rule.evaluate(snapshot(**kwargs), Settings())  # type: ignore[no-any-return]
+    return rule.evaluate(snapshot(**kwargs), AwsSettings())  # type: ignore[no-any-return]
 
 
 def _by_resource(findings: list[Finding]) -> dict[str, Status]:

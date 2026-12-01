@@ -6,10 +6,10 @@
 
 from typing import Any, ClassVar
 
-from kompass.config import Settings
 from kompass.core.models import Finding, Severity, Snapshot, Status
 from kompass.core.rules.base import errors_evidence, errors_for
 from kompass.providers.aws.rules.s3._buckets import MISSING, BucketRule, account_block, all_blocked
+from kompass.providers.aws.settings import AwsSettings
 
 
 class S3002BucketPublicAccessBlock(BucketRule):
@@ -20,7 +20,7 @@ class S3002BucketPublicAccessBlock(BucketRule):
     def judge(
         self,
         snapshot: Snapshot,
-        settings: Settings,
+        settings: AwsSettings,
         name: str,
         region: str | None,
         details: dict[str, Any],

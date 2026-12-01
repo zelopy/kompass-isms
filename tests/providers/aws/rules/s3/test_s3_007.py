@@ -5,9 +5,9 @@ from typing import Any
 
 import pytest
 
-from kompass.config import Settings
 from kompass.core.models import Finding, Status
 from kompass.providers.aws.rules.s3.s3_007_secure_transport import S3007SecureTransport
+from kompass.providers.aws.settings import AwsSettings
 from tests.providers.aws.rules.s3.data import collect_error, details, snapshot
 
 S3007 = S3007SecureTransport()
@@ -32,7 +32,7 @@ def policy(*statements: dict[str, Any]) -> str:
 
 
 def _judge(bucket: dict[str, Any], *errors: Any) -> Finding:
-    [finding] = S3007.evaluate(snapshot({BUCKET: bucket}, errors=errors), Settings())
+    [finding] = S3007.evaluate(snapshot({BUCKET: bucket}, errors=errors), AwsSettings())
     assert finding.resource == BUCKET
     return finding
 

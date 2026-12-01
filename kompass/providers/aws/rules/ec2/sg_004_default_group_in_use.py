@@ -6,21 +6,21 @@
 
 from typing import Any, ClassVar
 
-from kompass.config import Settings
 from kompass.core.models import Finding, Severity, Snapshot, Status
 from kompass.core.rules.base import ACCOUNT_RESOURCE, BaseRule
 from kompass.providers.aws.rules.ec2 import _network as net
+from kompass.providers.aws.settings import AwsSettings
 
 _DEFAULT_GROUP_NAME = "default"
 
 
-class Sg004DefaultGroupInUse(BaseRule):
+class Sg004DefaultGroupInUse(BaseRule[AwsSettings]):
     id: ClassVar[str] = "SG-004"
     service: ClassVar[str] = "ec2"
     title: ClassVar[str] = "사용 중인 기본 보안그룹에 규칙 존재"
     severity: ClassVar[Severity] = Severity.LOW
 
-    def evaluate(self, snapshot: Snapshot, settings: Settings) -> list[Finding]:
+    def evaluate(self, snapshot: Snapshot, settings: AwsSettings) -> list[Finding]:
         findings: list[Finding] = []
         for region, data in net.regions(snapshot):
             groups = data.get("security_groups")

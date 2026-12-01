@@ -2,26 +2,26 @@
 
 from typing import Any
 
-from kompass.config import Settings
 from kompass.core.models import Finding, Snapshot, Status
 from kompass.core.rules.base import ACCOUNT_RESOURCE, BaseRule
 from kompass.providers.aws.rules.ec2 import _network as net
+from kompass.providers.aws.settings import AwsSettings
 
 
-class OpenPortRule(BaseRule):
+class OpenPortRule(BaseRule[AwsSettings]):
     """하위 룰은 `_matches`로 "이 규칙이 위반인가"만 정한다."""
 
     service = "ec2"
     _violation: str  # FAIL 메시지에 쓸 위반 설명
 
-    def _matches(self, permission: dict[str, Any], settings: Settings) -> list[int] | bool:
+    def _matches(self, permission: dict[str, Any], settings: AwsSettings) -> list[int] | bool:
         """위반이면 포함된 포트 목록(또는 True), 아니면 빈 목록(또는 False)."""
         raise NotImplementedError
 
-    def _extra_evidence(self, settings: Settings) -> dict[str, Any]:
+    def _extra_evidence(self, settings: AwsSettings) -> dict[str, Any]:
         return {}
 
-    def evaluate(self, snapshot: Snapshot, settings: Settings) -> list[Finding]:
+    def evaluate(self, snapshot: Snapshot, settings: AwsSettings) -> list[Finding]:
         findings: list[Finding] = []
         for region, data in net.regions(snapshot):
             groups = data.get("security_groups")
@@ -55,7 +55,7 @@ class OpenPortRule(BaseRule):
         region: str,
         group: dict[str, Any],
         attached: dict[str, int] | None,
-        settings: Settings,
+        settings: AwsSettings,
     ) -> Finding:
         open_rules: list[dict[str, Any]] = []
         for permission in group.get("IpPermissions", []):

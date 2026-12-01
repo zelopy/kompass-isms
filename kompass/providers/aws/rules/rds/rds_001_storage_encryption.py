@@ -2,9 +2,9 @@
 
 from typing import Any, ClassVar
 
-from kompass.config import Settings
 from kompass.core.models import Severity, Status
 from kompass.providers.aws.rules.rds._rds import RdsRule, Target
+from kompass.providers.aws.settings import AwsSettings
 
 
 class Rds001StorageEncryption(RdsRule):
@@ -12,7 +12,7 @@ class Rds001StorageEncryption(RdsRule):
     title: ClassVar[str] = "데이터베이스 스토리지 암호화 미적용"
     severity: ClassVar[Severity] = Severity.HIGH
 
-    def _assess(self, target: Target, settings: Settings) -> tuple[Status, str, dict[str, Any]]:
+    def _assess(self, target: Target, settings: AwsSettings) -> tuple[Status, str, dict[str, Any]]:
         encrypted = target.item.get("StorageEncrypted")
         evidence = {"storage_encrypted": encrypted, "kms_key_id": target.item.get("KmsKeyId")}
         if not isinstance(encrypted, bool):

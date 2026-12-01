@@ -9,7 +9,6 @@
 from datetime import UTC, datetime
 from typing import Any, ClassVar
 
-from kompass.config import Settings
 from kompass.core.models import CollectError, Finding, Severity, Snapshot, Status
 
 ACCOUNT_RESOURCE = "account"  # 계정 단위 finding의 resource 값
@@ -19,15 +18,18 @@ ACCOUNT_RESOURCE = "account"  # 계정 단위 finding의 resource 값
 _NO_DATE_VALUES = frozenset({"", "N/A", "no_information", "not_supported"})
 
 
-class BaseRule:
-    """룰 하나 = 파일 하나. id·title은 docs/RULES.md와 일치해야 한다 (테스트로 검사)."""
+class BaseRule[S]:
+    """룰 하나 = 파일 하나. id·title은 docs/RULES.md와 일치해야 한다 (테스트로 검사).
+
+    `S`는 공급자의 판정 기준값 모델이다 (AWS: `AwsSettings`, ADR-057).
+    """
 
     id: ClassVar[str]
     service: ClassVar[str]
     title: ClassVar[str]
     severity: ClassVar[Severity]
 
-    def evaluate(self, snapshot: Snapshot, settings: Settings) -> list[Finding]:
+    def evaluate(self, snapshot: Snapshot, settings: S) -> list[Finding]:
         raise NotImplementedError
 
     def finding(

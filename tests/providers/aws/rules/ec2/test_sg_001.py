@@ -1,8 +1,8 @@
 """SG-001 관리 포트 전체 개방."""
 
-from kompass.config import Ec2Settings, Settings
 from kompass.core.models import Severity, Status
 from kompass.providers.aws.rules.ec2.sg_001_admin_port_open import Sg001AdminPortOpen
+from kompass.providers.aws.settings import AwsSettings, Ec2Settings
 from tests.providers.aws.rules.ec2.data import (
     REGION,
     WORLD6,
@@ -17,9 +17,9 @@ from tests.providers.aws.rules.ec2.data import (
 RULE = Sg001AdminPortOpen()
 
 
-def _status(*rules: dict[str, object], settings: Settings | None = None) -> Status:
+def _status(*rules: dict[str, object], settings: AwsSettings | None = None) -> Status:
     data = snapshot({REGION: region(security_groups=[security_group("sg-1", ingress=list(rules))])})
-    [finding] = RULE.evaluate(data, settings or Settings())
+    [finding] = RULE.evaluate(data, settings or AwsSettings())
     return finding.status
 
 
@@ -68,7 +68,7 @@ def test_pass_icmp_open() -> None:
 
 
 def test_admin_ports_from_settings() -> None:
-    custom = Settings(ec2=Ec2Settings(admin_ports=(2222,)))
+    custom = AwsSettings(ec2=Ec2Settings(admin_ports=(2222,)))
     assert _status(permission(), settings=custom) == Status.PASS
     assert _status(permission(from_port=2222, to_port=2222), settings=custom) == Status.FAIL
 
@@ -82,7 +82,7 @@ def test_finding_fields_and_evidence() -> None:
             )
         }
     )
-    [finding] = RULE.evaluate(data, Settings())
+    [finding] = RULE.evaluate(data, AwsSettings())
     assert finding.rule_id == "SG-001"
     assert finding.resource == "sg-1"
     assert finding.region == REGION
@@ -95,14 +95,14 @@ def test_finding_fields_and_evidence() -> None:
 
 def test_prefix_list_is_recorded_not_judged() -> None:
     group = security_group("sg-1", ingress=[permission(cidrs=(), prefix_lists=("pl-1",))])
-    [finding] = RULE.evaluate(snapshot({REGION: region(security_groups=[group])}), Settings())
+    [finding] = RULE.evaluate(snapshot({REGION: region(security_groups=[group])}), AwsSettings())
     assert finding.status == Status.PASS
     assert finding.evidence["prefix_lists"] == ["pl-1"]
 
 
 def test_one_finding_per_group() -> None:
     groups = [security_group("sg-1", ingress=[permission()]), security_group("sg-2")]
-    findings = RULE.evaluate(snapshot({REGION: region(security_groups=groups)}), Settings())
+    findings = RULE.evaluate(snapshot({REGION: region(security_groups=groups)}), AwsSettings())
     assert {(f.resource, f.status) for f in findings} == {
         ("sg-1", Status.FAIL),
         ("sg-2", Status.PASS),
@@ -114,7 +114,7 @@ def test_error_when_groups_not_collected() -> None:
         {REGION: region(missing=("security_groups",))},
         errors=(collect_error("ec2:DescribeSecurityGroups"),),
     )
-    [finding] = RULE.evaluate(data, Settings())
+    [finding] = RULE.evaluate(data, AwsSettings())
     assert finding.status == Status.ERROR
     assert finding.resource == "account"
     assert finding.region == REGION
@@ -122,7 +122,7 @@ def test_error_when_groups_not_collected() -> None:
 
 
 def test_not_applicable_when_region_has_no_groups() -> None:
-    [finding] = RULE.evaluate(snapshot({REGION: region()}), Settings())
+    [finding] = RULE.evaluate(snapshot({REGION: region()}), AwsSettings())
     assert finding.status == Status.NOT_APPLICABLE
 
 
@@ -130,6 +130,6 @@ def test_attached_count_unknown_when_interfaces_missing() -> None:
     data = snapshot(
         {REGION: region(security_groups=[security_group("sg-1")], missing=("network_interfaces",))}
     )
-    [finding] = RULE.evaluate(data, Settings())
+    [finding] = RULE.evaluate(data, AwsSettings())
     assert finding.status == Status.PASS
     assert finding.evidence["attached_interfaces"] is None

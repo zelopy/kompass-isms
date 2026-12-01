@@ -4,10 +4,10 @@ import json
 from datetime import UTC, datetime
 from typing import Any
 
-from kompass.config import Settings
 from kompass.core.models import CollectError, Finding, Snapshot, Status
 from kompass.providers.aws.rules.guardduty.gd_001_detector_enabled import Gd001DetectorEnabled
 from kompass.providers.aws.rules.guardduty.gd_002_finding_alerts import Gd002FindingAlerts
+from kompass.providers.aws.settings import AwsSettings
 
 REGION = "ap-northeast-2"
 GD001 = Gd001DetectorEnabled()
@@ -47,7 +47,7 @@ def _run(rule_obj: Any, data: dict[str, Any], *errors: CollectError) -> Finding:
         data={"regions": {REGION: data}},
         errors=errors,
     )
-    [finding] = rule_obj.evaluate(snapshot, Settings())
+    [finding] = rule_obj.evaluate(snapshot, AwsSettings())
     assert finding.region == REGION and finding.resource == "account"
     return finding  # type: ignore[no-any-return]
 

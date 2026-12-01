@@ -6,9 +6,9 @@
 
 from typing import Any, ClassVar
 
-from kompass.config import Settings
 from kompass.core.models import Finding, Severity, Snapshot, Status
 from kompass.providers.aws.rules.s3._buckets import MISSING, BucketRule
+from kompass.providers.aws.settings import AwsSettings
 
 _KMS_ALGORITHMS = frozenset({"aws:kms", "aws:kms:dsse"})
 
@@ -21,7 +21,7 @@ class S3004DefaultEncryption(BucketRule):
     def judge(
         self,
         snapshot: Snapshot,
-        settings: Settings,
+        settings: AwsSettings,
         name: str,
         region: str | None,
         details: dict[str, Any],

@@ -6,9 +6,9 @@
 
 from typing import ClassVar
 
-from kompass.config import Settings
 from kompass.core.models import Severity
 from kompass.providers.aws.rules.iam._permissions import PermissionHolderRule
+from kompass.providers.aws.settings import AwsSettings
 
 
 class Iam010InstancePermissions(PermissionHolderRule):
@@ -17,5 +17,5 @@ class Iam010InstancePermissions(PermissionHolderRule):
     severity: ClassVar[Severity] = Severity.MEDIUM
     _what = "인스턴스 생성·접근"
 
-    def _actions(self, settings: Settings) -> tuple[str, ...]:
+    def _actions(self, settings: AwsSettings) -> tuple[str, ...]:
         return settings.iam.instance_actions

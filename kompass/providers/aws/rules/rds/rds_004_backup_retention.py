@@ -2,9 +2,9 @@
 
 from typing import Any, ClassVar
 
-from kompass.config import Settings
 from kompass.core.models import Severity, Status
 from kompass.providers.aws.rules.rds._rds import RdsRule, Target
+from kompass.providers.aws.settings import AwsSettings
 
 
 class Rds004BackupRetention(RdsRule):
@@ -12,7 +12,7 @@ class Rds004BackupRetention(RdsRule):
     title: ClassVar[str] = "자동 백업 보존 기간 부족"
     severity: ClassVar[Severity] = Severity.MEDIUM
 
-    def _assess(self, target: Target, settings: Settings) -> tuple[Status, str, dict[str, Any]]:
+    def _assess(self, target: Target, settings: AwsSettings) -> tuple[Status, str, dict[str, Any]]:
         days = target.item.get("BackupRetentionPeriod")
         minimum = settings.rds.min_backup_retention_days
         evidence: dict[str, Any] = {

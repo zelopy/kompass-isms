@@ -97,7 +97,7 @@ from kompass.providers.aws.cli import (
     open_session,
 )
 from kompass.providers.aws.session import ScanContext
-from kompass.providers.registry import AWS, UnknownProviderError, provider_for
+from kompass.providers.registry import AWS, UnknownProviderError, provider_for, settings_models
 from kompass.reporters._format import evidence_summary
 
 EXIT_FAIL_ON = 1
@@ -241,10 +241,16 @@ def _collect(scan: ScanContext, store: SnapshotStore, services: list[str] | None
 def _settings(config: Path | None) -> Settings:
     path = config if config is not None else (DEFAULT_CONFIG if DEFAULT_CONFIG.exists() else None)
     try:
-        settings = load_settings(path)
+        settings = load_settings(path, settings_models())
     except ConfigError as exc:
         _abort(str(exc), EXIT_USAGE)
     typer.echo(f"판정 기준: {path if path else '기본값'}")
+    if settings.legacy_layout:
+        typer.echo(
+            "안내: 설정 파일의 판정 기준값이 예전 모양(맨 위의 iam:·ec2: 등)입니다. "
+            "aws: 아래로 옮겨 주십시오. 지금은 AWS 기준값으로 읽어 결과는 같습니다.",
+            err=True,
+        )
     return settings
 
 

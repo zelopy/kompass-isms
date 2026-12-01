@@ -2,10 +2,10 @@
 
 from typing import Any
 
-from kompass.config import Settings
 from kompass.core.models import Finding, Status
 from kompass.core.rules.base import ACCOUNT_RESOURCE
 from kompass.providers.aws.rules.rds.rds_006_public_snapshot import Rds006PublicSnapshot
+from kompass.providers.aws.settings import AwsSettings
 from tests.providers.aws.rules.rds.data import (
     REGION,
     cluster_snapshot,
@@ -21,7 +21,7 @@ OTHER_ACCOUNT = "210987654321"
 
 
 def _run(data: dict[str, Any], **kwargs: Any) -> list[Finding]:
-    return RDS006.evaluate(snapshot({REGION: data}, **kwargs), Settings())
+    return RDS006.evaluate(snapshot({REGION: data}, **kwargs), AwsSettings())
 
 
 def _one(data: dict[str, Any], **kwargs: Any) -> Finding:

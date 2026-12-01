@@ -7,21 +7,21 @@ VPC별로 네트워크 인터페이스가 있는 서브넷을 모아, 모두 퍼
 
 from typing import Any, ClassVar
 
-from kompass.config import Settings
 from kompass.core.models import Finding, Severity, Snapshot, Status
 from kompass.core.rules.base import ACCOUNT_RESOURCE, BaseRule
 from kompass.providers.aws.rules.ec2 import _network as net
+from kompass.providers.aws.settings import AwsSettings
 
 _REQUIRED = ("vpcs", "route_tables", "network_interfaces")
 
 
-class Vpc001SubnetSeparation(BaseRule):
+class Vpc001SubnetSeparation(BaseRule[AwsSettings]):
     id: ClassVar[str] = "VPC-001"
     service: ClassVar[str] = "ec2"
     title: ClassVar[str] = "공개·내부 서브넷 미분리"
     severity: ClassVar[Severity] = Severity.MEDIUM
 
-    def evaluate(self, snapshot: Snapshot, settings: Settings) -> list[Finding]:
+    def evaluate(self, snapshot: Snapshot, settings: AwsSettings) -> list[Finding]:
         findings: list[Finding] = []
         for region, data in net.regions(snapshot):
             missing = net.missing_kinds(data, _REQUIRED)

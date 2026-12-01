@@ -2,19 +2,19 @@
 
 from typing import ClassVar
 
-from kompass.config import Settings
 from kompass.core.models import Finding, Severity, Snapshot, Status
 from kompass.core.rules.base import BaseRule
 from kompass.providers.aws.rules.iam import _iam
+from kompass.providers.aws.settings import AwsSettings
 
 
-class Iam002RootAccessKey(BaseRule):
+class Iam002RootAccessKey(BaseRule[AwsSettings]):
     id: ClassVar[str] = "IAM-002"
     service: ClassVar[str] = "iam"
     title: ClassVar[str] = "루트 계정 액세스 키 존재"
     severity: ClassVar[Severity] = Severity.CRITICAL
 
-    def evaluate(self, snapshot: Snapshot, settings: Settings) -> list[Finding]:
+    def evaluate(self, snapshot: Snapshot, settings: AwsSettings) -> list[Finding]:
         summary = snapshot.data.get("account_summary")
         if summary is None:
             return [_iam.missing_section(self, snapshot, "account_summary", "계정 요약")]

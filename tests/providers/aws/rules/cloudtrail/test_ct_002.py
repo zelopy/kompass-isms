@@ -5,11 +5,11 @@ from typing import Any
 
 import pytest
 
-from kompass.config import LogsSettings, Settings
 from kompass.core.models import CollectError, Finding, Snapshot, Status
 from kompass.providers.aws.rules.cloudtrail.ct_002_log_bucket_retention import (
     Ct002LogBucketRetention,
 )
+from kompass.providers.aws.settings import AwsSettings, LogsSettings
 
 RULE = Ct002LogBucketRetention()
 BUCKET = "trail-logs"
@@ -42,7 +42,7 @@ def _run(
     trails: list[dict[str, Any]] | None,
     lifecycles: dict[str, Any],
     *errors: CollectError,
-    settings: Settings | None = None,
+    settings: AwsSettings | None = None,
     status: dict[str, Any] | None = None,
 ) -> list[Finding]:
     data: dict[str, Any] = {
@@ -60,7 +60,7 @@ def _run(
         data=data,
         errors=errors,
     )
-    return RULE.evaluate(snapshot, settings or Settings())
+    return RULE.evaluate(snapshot, settings or AwsSettings())
 
 
 def _one(*args: Any, **kwargs: Any) -> Finding:
@@ -84,7 +84,7 @@ def test_fail_when_expiration_is_short() -> None:
 
 
 def test_threshold_from_settings() -> None:
-    settings = Settings(logs=LogsSettings(min_retention_days=30))
+    settings = AwsSettings(logs=LogsSettings(min_retention_days=30))
     assert _one([_trail()], {BUCKET: [_expire(30)]}, settings=settings).status == Status.PASS
 
 

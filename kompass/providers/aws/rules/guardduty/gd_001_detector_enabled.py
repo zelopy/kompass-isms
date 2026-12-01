@@ -2,7 +2,6 @@
 
 from typing import ClassVar
 
-from kompass.config import Settings
 from kompass.core.models import Finding, Severity, Snapshot, Status
 from kompass.providers.aws.rules.guardduty._guardduty import (
     DetectorState,
@@ -11,6 +10,7 @@ from kompass.providers.aws.rules.guardduty._guardduty import (
     detector_state,
     region_errors,
 )
+from kompass.providers.aws.settings import AwsSettings
 
 
 class Gd001DetectorEnabled(GuardDutyRule):
@@ -18,7 +18,7 @@ class Gd001DetectorEnabled(GuardDutyRule):
     title: ClassVar[str] = "GuardDuty 미활성화"
     severity: ClassVar[Severity] = Severity.MEDIUM
 
-    def evaluate(self, snapshot: Snapshot, settings: Settings) -> list[Finding]:
+    def evaluate(self, snapshot: Snapshot, settings: AwsSettings) -> list[Finding]:
         findings: list[Finding] = []
         for region, data in snapshot.data.get("regions", {}).items():
             detectors = data.get("detectors")

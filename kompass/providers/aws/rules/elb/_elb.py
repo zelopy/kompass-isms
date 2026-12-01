@@ -11,9 +11,9 @@
 from dataclasses import dataclass, field
 from typing import Any
 
-from kompass.config import Settings
 from kompass.core.models import Finding, Snapshot, Status
 from kompass.core.rules.base import ACCOUNT_RESOURCE, BaseRule, errors_evidence
+from kompass.providers.aws.settings import AwsSettings
 
 OPERATIONS = {
     "load_balancers": "elbv2:DescribeLoadBalancers",
@@ -84,7 +84,7 @@ def labels(results: list[ListenerResult], status: Status) -> str:
     return ", ".join(r.listener.label for r in results if r.status == status)
 
 
-class ElbRule(BaseRule):
+class ElbRule(BaseRule[AwsSettings]):
     """하위 룰은 `_assess`로 로드 밸런서 하나의 (상태, 메시지, evidence)만 정한다.
 
     리스너를 수집하지 못한 로드 밸런서(ERROR)와 리스너가 없는 로드 밸런서(N/A)는 여기서 처리한다.
@@ -98,11 +98,11 @@ class ElbRule(BaseRule):
         listeners: list[Listener],
         data: dict[str, Any],
         snapshot: Snapshot,
-        settings: Settings,
+        settings: AwsSettings,
     ) -> tuple[Status, str, dict[str, Any]]:
         raise NotImplementedError
 
-    def evaluate(self, snapshot: Snapshot, settings: Settings) -> list[Finding]:
+    def evaluate(self, snapshot: Snapshot, settings: AwsSettings) -> list[Finding]:
         findings: list[Finding] = []
         for region, data in snapshot.data.get("regions", {}).items():
             missing = [kind for kind in OPERATIONS if kind not in data]
@@ -152,7 +152,7 @@ class ElbRule(BaseRule):
         target: Target,
         data: dict[str, Any],
         snapshot: Snapshot,
-        settings: Settings,
+        settings: AwsSettings,
         region: str,
     ) -> tuple[Status, str, dict[str, Any]]:
         if target.listeners is None:

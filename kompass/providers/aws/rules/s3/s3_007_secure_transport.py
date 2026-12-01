@@ -7,9 +7,9 @@ S3 API는 HTTP 요청도 받으므로, 버킷 정책에 `aws:SecureTransport = f
 import json
 from typing import Any, ClassVar
 
-from kompass.config import Settings
 from kompass.core.models import Finding, Severity, Snapshot, Status
 from kompass.providers.aws.rules.s3._buckets import MISSING, BucketRule
+from kompass.providers.aws.settings import AwsSettings
 
 _BOOL_OPERATORS = ("bool", "boolifexists")
 _SECURE_TRANSPORT = "aws:securetransport"
@@ -68,7 +68,7 @@ class S3007SecureTransport(BucketRule):
     def judge(
         self,
         snapshot: Snapshot,
-        settings: Settings,
+        settings: AwsSettings,
         name: str,
         region: str | None,
         details: dict[str, Any],
