@@ -2,7 +2,7 @@
 
 실제 계정 데이터가 아니다. 계정 ID는 AWS 문서의 예시 값이고, 리소스·증적·해설·조사·증적 검토는
 모두 지어낸 값이다. `scripts/build_demo.py`가 이 보고서를 `docs/demo/index.html`로 렌더링하고,
-`tests/test_demo.py`가 커밋된 파일이 현재 리포터 출력과 같은지 확인한다.
+`tests/providers/aws/test_demo.py`가 커밋된 파일이 현재 리포터 출력과 같은지 확인한다.
 
 원문 색인(`knowledge/index.json`)은 읽지 않는다. 해설 인용은 짧은 구절만 넣는다.
 시각은 고정값이라 실행할 때마다 같은 출력이 나온다.

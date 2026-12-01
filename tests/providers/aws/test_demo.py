@@ -4,11 +4,11 @@ import re
 from pathlib import Path
 
 from kompass.core.models import Status
-from kompass.demo import DEMO_ACCOUNT, DEMO_PATH, demo_report
+from kompass.providers.aws.demo import DEMO_ACCOUNT, DEMO_PATH, demo_report
 from kompass.providers.registry import rule_titles
 from kompass.reporters.html_reporter import extract_payload, render_html
 
-ROOT = Path(__file__).resolve().parents[1]
+ROOT = Path(__file__).resolve().parents[3]
 
 
 def test_demo_report_is_deterministic() -> None:

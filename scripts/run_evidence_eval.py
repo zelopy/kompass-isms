@@ -17,7 +17,11 @@ from pathlib import Path
 
 from kompass.config import load_settings
 from kompass.core.snapshots import project_root
-from kompass.evals.evidence import (
+from kompass.interpreter.documents import load_submission
+from kompass.interpreter.evidence_reviewer import estimate_review
+from kompass.interpreter.llm import ClaudeProvider, LLMError, LLMProvider
+from kompass.interpreter.sources import SourceIndexError, SourceLookup, load_index
+from kompass.providers.aws.evals.evidence import (
     EvidenceCase,
     NullProvider,
     OracleProvider,
@@ -28,10 +32,6 @@ from kompass.evals.evidence import (
     summarize,
     write_files,
 )
-from kompass.interpreter.documents import load_submission
-from kompass.interpreter.evidence_reviewer import estimate_review
-from kompass.interpreter.llm import ClaudeProvider, LLMError, LLMProvider
-from kompass.interpreter.sources import SourceIndexError, SourceLookup, load_index
 from kompass.standards.data import load_mappings
 
 ROOT = project_root() or Path.cwd()

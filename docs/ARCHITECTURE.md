@@ -40,6 +40,8 @@ kompass-isms/
 │   │       ├── guard.py     # 읽기 전용 가드
 │   │       ├── tools.py     # 목적별 읽기 전용 조사 도구 (가드가 걸린 점검 세션만 사용)
 │   │       ├── cli_check.py # 해설 평가용 AWS CLI 명령 검사 (botocore 모델)
+│   │       ├── demo.py      # 공개 데모용 가공 AWS 보고서 (ADR-055)
+│   │       ├── evals/       # AWS 해설·증적 평가셋 케이스 로더·채점기·실행기 (ADR-033, ADR-049)
 │   │       ├── collectors/  # 서비스마다 하나 (아래는 수집 대상)
 │   │       │   ├── base.py
 │   │       │   ├── iam.py
@@ -74,14 +76,12 @@ kompass-isms/
 │   │   ├── xlsx_reporter.py
 │   │   ├── html_reporter.py # 파일 하나짜리 HTML 뷰어 조립·이스케이프·CSP (ADR-055)
 │   │   └── html/            # 뷰어 템플릿·viewer.js·viewer.css (패키지 데이터)
-│   ├── demo.py              # 공개 데모용 가공 보고서 (ADR-055)
-│   ├── agent/               # 추가 조사, MCP 서버 (ADR-035). 조사 도구는 공급자 패키지에 있다
-│   │   ├── tooling.py       # 조사 도구 인터페이스 (Toolset, ToolResult, 입력 검사)
-│   │   ├── toolbox.py       # 마스킹 다리·도구 호출 예산·호출 기록 (T1, T2, …)
-│   │   ├── investigator.py  # 룰별 추가 조사·사실↔호출 검증 (investigate_system.txt)
-│   │   ├── mcp_server.py    # 판정 결과·조사 도구를 MCP 서버(stdio)로 노출 (ADR-038)
-│   │   └── llm.py           # 에이전트 공급자 인터페이스, Claude 구현(SDK 도구 러너)
-│   └── evals/               # 평가셋 케이스 로더·채점기·실행기 (ADR-033, ADR-049)
+│   └── agent/               # 추가 조사, MCP 서버 (ADR-035). 조사 도구는 공급자 패키지에 있다
+│       ├── tooling.py       # 조사 도구 인터페이스 (Toolset, ToolResult, 입력 검사)
+│       ├── toolbox.py       # 마스킹 다리·도구 호출 예산·호출 기록 (T1, T2, …)
+│       ├── investigator.py  # 룰별 추가 조사·사실↔호출 검증 (investigate_system.txt)
+│       ├── mcp_server.py    # 판정 결과·조사 도구를 MCP 서버(stdio)로 노출 (ADR-038)
+│       └── llm.py           # 에이전트 공급자 인터페이스, Claude 구현(SDK 도구 러너)
 ├── knowledge/               # 기준 문서 원문 (커밋 안 함), SOURCES.md, index.json(생성물, 커밋 안 함)
 ├── evals/                   # 평가 케이스·정답 (evals/README.md)
 ├── scripts/                 # 원문 색인 생성, 평가 케이스 생성, 평가 실행, 공개 데모 생성
