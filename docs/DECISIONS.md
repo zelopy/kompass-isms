@@ -697,7 +697,7 @@
   - 인증: `azure-identity`의 자격증명을 명시적으로 고른다 (`--auth cli`: `az login` 세션(기본값, 사용자 결정), `--auth service-principal`: 환경 변수의 서비스 주체). 여러 자격증명을 차례로 시도하는 `DefaultAzureCredential`은 어느 주체로 점검했는지 모호해져 쓰지 않는다. 세션을 열 때 구독을 조회해 `--subscription`과 다르면 중단한다 (AWS `--account-id`와 같은 규칙).
   - 권한 (최소, 점검 주체에 부여): 구독 `Reader`, Defender 플랜 조회에 `Security Reader`, Graph 애플리케이션 권한 `Policy.Read.All`(보안 기본값·조건부 액세스), `Directory.Read.All`(사용자). MFA 등록 현황(`userRegistrationDetails`)은 Entra ID P1/P2 라이선스가 필요하고 필요한 Graph 권한이 문서마다 달라(`UserAuthenticationMethod.Read.All`, `Reports.Read.All`, `AuditLog.Read.All`) 1차 범위에서 빼고 확인 필요로 둔다.
   - 읽기 전용 가드 (CLAUDE.md 원칙 2):
-    - ARM: 모든 `azure-mgmt-*` 클라이언트를 가드 팩토리 하나로만 만들고(`read_only_client()`, AWS `read_only_session()`과 같은 원칙), azure-core 파이프라인의 `per_call_policies`에 가드 정책을 넣는다. 정책의 `on_request`가 HTTP 메서드와 경로를 허용 목록과 대조해, 목록 밖이면 요청이 전송 계층에 닿기 전에 공용 `ReadOnlyViolation`을 낸다. 허용은 (메서드, 경로 패턴) 쌍의 목록이다. 이름 접두사나 메서드만으로 허용하지 않는다.
+    - ARM: 모든 `azure-mgmt-*` 클라이언트를 가드 팩토리 하나로만 만들고(`read_only_arm_client()`, AWS `read_only_session()`과 같은 원칙), 두 곳에서 막는다. 전송 계층을 감싼 가드(`ArmGuardTransport`)가 실제 전송 직전에 HTTP 메서드와 경로를 허용 목록과 대조하고, azure-core 파이프라인의 `per_call_policies` 맨 앞에 둔 가드 정책이 토큰 발급 전에 일찍 막는다. 목록 밖이면 공용 `ReadOnlyViolation`을 낸다. 처음에는 파이프라인 정책 하나만 두려 했으나, SDK 기본 정책이 가드 정책을 거치지 않고 쓰기 요청을 보냄을 확인했다(아래 "확인 결과"). 허용은 (메서드, 경로 패턴) 쌍의 목록이다. 이름 접두사나 메서드만으로 허용하지 않는다.
     - Graph: 가드를 httpx 전송 계층(실제 전송을 감싸는 전송 객체)에 두고, 같은 방식의 (메서드, 경로) 허용 목록으로 막는다. 처음에는 Kiota 미들웨어에 두려 했으나, 설치한 버전에서 HTTP 클라이언트를 직접 호출하면 미들웨어가 실행되지 않음을 확인했다(아래 "확인 결과"). 전송 계층은 모든 요청이 거치므로 미들웨어 실행 여부와 관계없이 막는다.
     - 가드가 조용히 빠지는 경로를 막는다: Graph는 `microsoft-kiota-http` 1.13.0 이상과 오래된 `msgraph-core`의 조합에서 미들웨어 전체가 실행되지 않는 문제가 보고되었다 (msgraph-sdk-python-core 이슈 #1128, PR #1129로 수정). 가드 계약 테스트는 SDK 호출 경로와 HTTP 클라이언트 직접 호출을 모두 시험해, 어느 쪽이든 쓰기 요청이 실제 전송에 닿지 않는 것을 확인한다.
     - 토큰 발급(`login.microsoftonline.com`)은 자격증명 라이브러리 자체의 요청이라 가드 대상이 아니다. 점검 대상 리소스를 바꾸지 않으며, AWS `sts:AssumeRole` 예외(ADR-020)와 같은 성격이다.
@@ -730,6 +730,7 @@
   - 인증 기본값: `--auth cli` (`az login` 세션).
 - 확인 결과 (2026-12-02, 설치한 SDK로 실제 요청 없이 확인. 요청은 가드에서 막히거나 가짜 전송 계층에서 끝난다):
   - ARM: `per_call_policies`에 넣은 정책의 `on_request`에서 예외를 내면 `storage_accounts.list_keys`(POST)가 전송 계층에 닿지 않았다(전송 호출 0회). 허용한 GET(`storage_accounts.list`)은 가드를 지나 전송 계층에 닿았다.
+  - ARM (세션·가드 구현 중 확인): 관리 SDK의 기본 파이프라인에 있는 리소스 공급자 자동 등록 정책(`ARMAutoResourceProviderRegistrationPolicy`)은 409(`MissingSubscriptionRegistration`)를 받으면 `POST /subscriptions/{id}/providers/<공급자>/register`를 자기 뒤의 정책으로 직접 보낸다. 사용자 `per_call_policies`는 이 정책보다 앞에 들어가므로, 파이프라인 정책만 둔 가드로는 이 쓰기(구독 설정 변경)가 전송 계층에 4번 닿았다. 그래서 ARM 가드도 전송 계층에 둔다(정책은 함께 남긴다). 전송 계층 가드에서는 등록 POST가 막히고 GET만 닿았다. 공급자가 등록되지 않은 구독에서는 이 경우 조회가 `ReadOnlyViolation`으로 끝나므로, collector 단계에서 이 상황을 ERROR로 기록하는 방법을 정한다.
   - Graph: Kiota 미들웨어 맨 앞에 넣은 가드는 `GraphServiceClient` 호출 경로에서는 실행되어 POST를 막았지만, `GraphClientFactory`가 만든 HTTP 클라이언트를 직접 호출하면 실행되지 않아 POST가 전송 계층에 닿았다. 가드를 httpx 전송 계층에 두니 두 경로 모두 POST가 막히고 GET만 닿았다. 그래서 Graph 가드는 전송 계층에 둔다.
 - 확인 필요 (실습 구독):
   - 실제 구독에서 가드가 허용 목록의 GET만 내보내는지, `Reader`·`Security Reader`·`Policy.Read.All`로 1차 룰의 조회가 모두 되는지
