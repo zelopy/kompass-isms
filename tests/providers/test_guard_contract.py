@@ -6,6 +6,7 @@
 - 허용한 조회 API는 가드를 통과한다
 """
 
+import asyncio
 from collections.abc import Callable, Iterator
 from dataclasses import dataclass
 from typing import Any
@@ -34,6 +35,53 @@ def _aws_session() -> Iterator[Any]:
         yield read_only_session(region_name="ap-northeast-2")
 
 
+def _azure_session() -> Iterator[Any]:
+    """가짜 자격증명·전송 계층의 Azure 컨텍스트. Azure 선택 설치가 없으면 건너뛴다."""
+    pytest.importorskip("azure.identity", reason="Azure 선택 설치가 필요함 (uv sync --extra azure)")
+    from kompass.providers.azure.session import AzureScanContext
+    from tests.providers.azure.fakes import (
+        SUBSCRIPTION_ID,
+        TENANT_ID,
+        FakeArmTransport,
+        FakeCredential,
+        FakeGraphTransport,
+    )
+
+    yield AzureScanContext(
+        credential=FakeCredential(),
+        subscription_id=SUBSCRIPTION_ID,
+        tenant_id=TENANT_ID,
+        subscription_name="kompass-lab",
+        subscription_state="Enabled",
+        principal="auditor@example.com",
+        arm_transport=FakeArmTransport(),
+        graph_transport=FakeGraphTransport(),
+    )
+
+
+def _storage(ctx: Any) -> Any:
+    from azure.mgmt.storage import StorageManagementClient
+
+    return ctx.arm_client(StorageManagementClient).storage_accounts
+
+
+def _network(ctx: Any) -> Any:
+    from azure.mgmt.network import NetworkManagementClient
+
+    return ctx.arm_client(NetworkManagementClient)
+
+
+def _graph_create_user(ctx: Any) -> object:
+    from msgraph.generated.models.user import User
+
+    return asyncio.run(ctx.graph_client().users.post(User(display_name="x")))
+
+
+def _graph_security_defaults(ctx: Any) -> object:
+    policies = ctx.graph_client().policies
+    return asyncio.run(policies.identity_security_defaults_enforcement_policy.get())
+
+
 GUARD_CASES: dict[str, GuardCase] = {
     "aws": GuardCase(
         session=_aws_session,
@@ -56,6 +104,29 @@ GUARD_CASES: dict[str, GuardCase] = {
             "s3:ListBuckets": lambda s: s.client("s3").list_buckets(),
             "iam:GetAccountSummary": lambda s: s.client("iam").get_account_summary(),
             "ec2:DescribeSecurityGroups": lambda s: s.client("ec2").describe_security_groups(),
+        },
+    ),
+    # ADR-058: 이름이 list로 시작해도 비밀값을 돌려주는 API(listKeys)를 막는다
+    "azure": GuardCase(
+        session=_azure_session,
+        blocked={
+            "storage:listKeys": lambda c: _storage(c).list_keys("rg-1", "acct1"),
+            "storage:create": lambda c: _storage(c).begin_create(
+                "rg-1",
+                "acct1",
+                {"location": "koreacentral", "sku": {"name": "Standard_LRS"}, "kind": "StorageV2"},
+            ),
+            "network:deleteNetworkSecurityGroup": lambda c: _network(
+                c
+            ).network_security_groups.begin_delete("rg-1", "nsg-1"),
+            "graph:createUser": _graph_create_user,
+        },
+        allowed={
+            "storage:listStorageAccounts": lambda c: list(_storage(c).list()),
+            "network:listNetworkSecurityGroups": lambda c: list(
+                _network(c).network_security_groups.list_all()
+            ),
+            "graph:getSecurityDefaults": _graph_security_defaults,
         },
     ),
 }
