@@ -42,6 +42,13 @@ expectations:
   - {rule: SG-003, resource: kompass-lab-open-all, status: FAIL}
   - {rule: SG-003, resource: kompass-lab-open-ssh, status: PASS}
   - {rule: SG-003, resource: kompass-lab-restricted, status: PASS}
+  - {rule: SG-001, resource: kompass-lab-moved-ssh, status: PASS}
+  # 관리·DB·전체 포트 규칙은 SG-001~003이 판정하므로 SG-005는 겹쳐 내지 않는다 (ADR-059)
+  - {rule: SG-005, resource: kompass-lab-moved-ssh, status: REVIEW}
+  - {rule: SG-005, resource: kompass-lab-open-ssh, status: PASS}
+  - {rule: SG-005, resource: kompass-lab-open-all, status: PASS}
+  - {rule: SG-005, resource: kompass-lab-open-db, status: PASS}
+  - {rule: SG-005, resource: kompass-lab-restricted, status: PASS}
   # mixed VPC 기본 SG: ENI 연결, 기본 규칙 유지 / public-only VPC 기본 SG: 규칙 제거
   - {rule: SG-004, resource: default@kompass-lab-mixed, status: FAIL}
   - {rule: SG-004, resource: default@kompass-lab-public-only, status: PASS}

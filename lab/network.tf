@@ -102,6 +102,22 @@ resource "aws_vpc_security_group_ingress_rule" "restricted" {
   cidr_ipv4         = "10.0.0.0/8"
 }
 
+# SG-005 REVIEW: SSH를 비표준 포트(3323)로 옮겨 0.0.0.0/0에 연 경우 (ADR-059).
+# 포트 번호가 관리 포트 목록에 없어 SG-001은 PASS다. 인터페이스를 붙이지 않아 실제 노출은 없다
+resource "aws_security_group" "moved_ssh" {
+  name        = "${local.name}-moved-ssh"
+  description = "kompass lab: SSH moved to a non-standard port, open to the world"
+  vpc_id      = aws_vpc.mixed.id
+}
+
+resource "aws_vpc_security_group_ingress_rule" "moved_ssh" {
+  security_group_id = aws_security_group.moved_ssh.id
+  ip_protocol       = "tcp"
+  from_port         = 3323
+  to_port           = 3323
+  cidr_ipv4         = "0.0.0.0/0"
+}
+
 # 프라이빗 서브넷의 리소스. open_ssh(연결된 SG 예시)와 VPC 기본 SG를 붙인다.
 # 기본 SG는 AWS 기본 규칙을 그대로 두므로 "사용 중인 기본 SG에 규칙 존재" → SG-004 FAIL
 resource "aws_network_interface" "mixed_private" {

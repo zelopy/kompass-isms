@@ -743,6 +743,7 @@ reports/
 | `aws.cloudtrail.require_read_events` | `true` | CT-001 | 관리 이벤트를 읽기·쓰기 모두 기록해야 양호. `false`면 쓰기만 기록해도 양호 |
 | `aws.ec2.admin_ports` | `[22, 3389]` | SG-001 | 전체 개방되면 안 되는 관리 포트 |
 | `aws.ec2.db_ports` | `[3306, 5432, 1433, 1521, 27017, 6379]` | SG-003 | 전체 개방되면 안 되는 데이터베이스 포트 |
+| `aws.ec2.public_ports` | `[80, 443]` | SG-005 | 전체 개방을 허용하는 공개 서비스 포트. 이 목록·관리 포트·DB 포트 밖의 전체 개방은 검토 대상 |
 | `aws.s3.require_kms` | `false` | S3-004 | `true`면 SSE-KMS일 때만 양호 |
 | `aws.s3.exclude_log_target_buckets` | `false` | S3-005 | `true`면 다른 버킷의 로그를 받는 버킷은 해당 없음 |
 | `aws.iam.unused_credential_days` | `90` | IAM-005 | 미사용 자격증명 기준 일수 |

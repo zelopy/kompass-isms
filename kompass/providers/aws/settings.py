@@ -23,6 +23,8 @@ class Ec2Settings(_Section):
     admin_ports: tuple[int, ...] = (22, 3389)
     # SG-003: 전체 개방되면 안 되는 데이터베이스 포트
     db_ports: tuple[int, ...] = (3306, 5432, 1433, 1521, 27017, 6379)
+    # SG-005: 전체 개방을 허용하는 공개 서비스 포트. 이 밖의 전체 개방은 검토 대상 (ADR-059)
+    public_ports: tuple[int, ...] = (80, 443)
 
 
 class S3Settings(_Section):

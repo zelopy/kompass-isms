@@ -194,6 +194,11 @@
     - GUID 공용 패턴은 지금 AWS 출력을 바꿀 수 있어 넣지 않음. 필요한 공급자(Azure)의 식별자 체계에서 정함
   - [x] 기준값 `aws:` 아래로 이동, 예전 모양 읽기·안내, 섞이면 중단 (2026-12-01). AWS 기준값은 `providers/aws/settings.py`, 룰은 `BaseRule[AwsSettings]`. 판정 결과의 기준값 모양은 그대로. MANUAL 부록 B·RULES.md·COVERAGE.md 키에 `aws.` 접두어
   - [x] ARCHITECTURE.md·RULES.md·MANUAL.md 갱신 (CLI 명령 예시 포함) (2026-12-01). 단계마다 고친 뒤 최종 점검: ARCHITECTURE 계층도·모델 정의·AWS 전용 절 표시, "공급자 추가" 절(새 공급자가 갖출 것), README 공급자 구조 소개, CLAUDE.md 모델 위치 규칙
+- [ ] SG-005 공개 허용 포트 외 전체 개방 (ADR-059, 2026-12-07) — SSH를 비표준 포트로 옮긴 보안그룹이 SG-001에 걸리지 않던 문제
+  - [x] 룰·테스트, `aws.ec2.public_ports` 기준값, 매핑(`kisa_verified: false`)·RULES.md·COVERAGE.md·매핑 검토표·MANUAL 부록 B·해설 평가 정답·조사 힌트, 공개 데모 재생성
+  - [x] 실습 Terraform `kompass-lab-moved-ssh`와 기대값 (코드만)
+  - [ ] KISA CA-09 매핑 원문 확인 (사용자)
+  - [ ] 실습 계정 적용(`terraform apply`, 사용자)과 `pytest -m lab` 확인
 - [ ] Azure 지원 (공급자 ADR 먼저: 의존성, 가드 방식, 1차 범위)
   - [x] ADR-058 초안 검토·미결 결정 (2026-12-02): 의존성 선택 설치 `azure`, Entra ID 포함(`Policy.Read.All`만), 실습 구독 Terraform, 인증 기본값 `az login`. 가드 위치 확인: ARM은 파이프라인 정책, Graph는 전송 계층(미들웨어는 직접 호출 시 건너뜀)
   - [ ] 실습 Terraform (`lab/azure/`, 사용자 실행)

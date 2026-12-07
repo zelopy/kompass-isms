@@ -1,6 +1,6 @@
 """SG-001~003 공통: 전체 개방된 인바운드 규칙을 보안그룹별로 판정한다."""
 
-from typing import Any
+from typing import Any, ClassVar
 
 from kompass.core.models import Finding, Snapshot, Status
 from kompass.core.rules.base import ACCOUNT_RESOURCE, BaseRule
@@ -12,7 +12,9 @@ class OpenPortRule(BaseRule[AwsSettings]):
     """하위 룰은 `_matches`로 "이 규칙이 위반인가"만 정한다."""
 
     service = "ec2"
-    _violation: str  # FAIL 메시지에 쓸 위반 설명
+    _violation: str  # 위반 메시지에 쓸 설명. "…규칙"으로 끝난다
+    # 위반일 때의 상태. 위험이 명백하면 FAIL, 필요성을 사람이 판단해야 하면 REVIEW (SG-005)
+    _violation_status: ClassVar[Status] = Status.FAIL
 
     def _matches(self, permission: dict[str, Any], settings: AwsSettings) -> list[int] | bool:
         """위반이면 포함된 포트 목록(또는 True), 아니면 빈 목록(또는 False)."""
@@ -85,9 +87,9 @@ class OpenPortRule(BaseRule[AwsSettings]):
             **self._extra_evidence(settings),
         }
         if open_rules:
-            status, message = Status.FAIL, f"{self._violation}: {group_id}"
+            status, message = self._violation_status, f"{self._violation}: {group_id}"
         else:
-            status, message = Status.PASS, f"{self._violation} 규칙이 없음: {group_id}"
+            status, message = Status.PASS, f"{self._violation}이 없음: {group_id}"
         return self.finding(
             snapshot,
             resource=group_id,

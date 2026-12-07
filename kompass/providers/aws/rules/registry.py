@@ -15,6 +15,7 @@ from kompass.providers.aws.rules.ec2.sg_001_admin_port_open import Sg001AdminPor
 from kompass.providers.aws.rules.ec2.sg_002_all_ports_open import Sg002AllPortsOpen
 from kompass.providers.aws.rules.ec2.sg_003_db_port_open import Sg003DbPortOpen
 from kompass.providers.aws.rules.ec2.sg_004_default_group_in_use import Sg004DefaultGroupInUse
+from kompass.providers.aws.rules.ec2.sg_005_unlisted_port_open import Sg005UnlistedPortOpen
 from kompass.providers.aws.rules.ec2.vpc_001_subnet_separation import Vpc001SubnetSeparation
 from kompass.providers.aws.rules.ec2.vpc_002_public_ip_interface import Vpc002PublicIpInterface
 from kompass.providers.aws.rules.ec2.vpc_003_flow_logs import Vpc003FlowLogs
@@ -62,6 +63,7 @@ RULES: tuple[BaseRule[AwsSettings], ...] = (
     Sg002AllPortsOpen(),
     Sg003DbPortOpen(),
     Sg004DefaultGroupInUse(),
+    Sg005UnlistedPortOpen(),
     Vpc001SubnetSeparation(),
     Vpc002PublicIpInterface(),
     Vpc003FlowLogs(),

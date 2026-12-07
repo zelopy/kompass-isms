@@ -268,6 +268,15 @@ rules:
     example: >-
       aws ec2 revoke-security-group-ingress --group-id {resource}
       --ip-permissions IpProtocol=-1,UserIdGroupPairs=[{GroupId={resource}}]
+  SG-005:
+    fail: [ec2:RevokeSecurityGroupIngress, ec2:ModifySecurityGroupRules]
+    # REVIEW는 허용 목록 밖의 개방 규칙. 필요성을 확인해 회수하거나 출발지를 좁힌다
+    review:
+      - ec2:RevokeSecurityGroupIngress
+      - ec2:ModifySecurityGroupRules
+      - ec2:DescribeSecurityGroupRules
+    example: >-
+      aws ec2 describe-security-group-rules --filters Name=group-id,Values={resource}
   VPC-001:
     fail:
       - ec2:CreateSubnet

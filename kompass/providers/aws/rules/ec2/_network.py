@@ -76,6 +76,15 @@ def is_all_ports(permission: dict[str, Any]) -> bool:
     return port_range is not None and port_range[0] <= 1 and port_range[1] >= MAX_PORT
 
 
+def outside_ports(permission: dict[str, Any], ports: frozenset[int]) -> bool:
+    """포트를 가진 규칙의 범위에 `ports` 밖의 포트가 하나라도 있다. 포트가 없는 프로토콜은 False."""
+    port_range = _port_range(permission)
+    if port_range is None:
+        return False
+    low, high = port_range
+    return any(p not in ports for p in range(low, high + 1))
+
+
 def prefix_lists(group: dict[str, Any]) -> list[str]:
     """인바운드 규칙이 참조하는 접두사 목록 ID. 내용은 수집하지 않으므로 판정하지 않는다."""
     return sorted(
